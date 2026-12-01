@@ -132,7 +132,6 @@ async function sendZoho(input: { from: string; to: string; replyTo?: string; sub
   } finally { await channel.close().catch(() => undefined); }
 }
 
-const ZOHO_MAIL_SCOPES = "ZohoMail.accounts.READ,ZohoMail.messages.CREATE";
 const ZOHO_API_TIMEOUT_MS = 5_000;
 
 async function zohoJson(url: string, init: RequestInit, stage: string): Promise<Record<string, unknown>> {
@@ -153,17 +152,41 @@ async function zohoJson(url: string, init: RequestInit, stage: string): Promise<
   }
 }
 
+function accountSupportsFromAddress(account: Record<string, unknown>, address: string): boolean {
+  const expected = address.trim().toLowerCase();
+  const primary = String(account.primaryEmailAddress || "").trim().toLowerCase();
+  if (primary === expected) return true;
+
+  const accountAddresses = Array.isArray(account.emailAddress) ? account.emailAddress : [];
+  for (const entry of accountAddresses) {
+    if (!entry || typeof entry !== "object") continue;
+    const record = entry as Record<string, unknown>;
+    const candidate = String(record.mailId || "").trim().toLowerCase();
+    if (candidate === expected && (record.isConfirmed === true || record.isPrimary === true)) return true;
+  }
+
+  const sendMailDetails = Array.isArray(account.sendMailDetails) ? account.sendMailDetails : [];
+  return sendMailDetails.some((entry) => {
+    if (!entry || typeof entry !== "object") return false;
+    const record = entry as Record<string, unknown>;
+    return String(record.fromAddress || "").trim().toLowerCase() === expected
+      && record.status === true
+      && (record.validated === true || record.mode === "mailbox");
+  });
+}
+
 async function sendZohoMailApi(input: { from: string; to: string; replyTo?: string; subject: string; text: string; html: string }, env: CloudflareWorkerEnv): Promise<void> {
   const clientId = (env.ZOHO_API_CLIENT_ID || "").trim();
   const clientSecret = (env.ZOHO_API_CLIENT_SECRET || "").trim();
-  if (!clientId || !clientSecret) throw new EmailConfigError("Zoho Mail API OAuth client credentials are missing.");
+  const refreshToken = (env.ZOHO_API_REFRESH_TOKEN || "").trim();
+  if (!clientId || !clientSecret || !refreshToken) throw new EmailConfigError("Zoho Mail API requires OAuth client credentials and an offline refresh token.");
   if (!validAddress(input.from) || !validAddress(input.to) || (input.replyTo && !validAddress(input.replyTo))) throw new EmailConfigError("The sender, recipient, or reply-to address is invalid.");
 
   const tokenBody = new URLSearchParams({
     client_id: clientId,
     client_secret: clientSecret,
-    grant_type: "client_credentials",
-    scope: ZOHO_MAIL_SCOPES,
+    refresh_token: refreshToken,
+    grant_type: "refresh_token",
   });
   const token = await zohoJson("https://accounts.zoho.com/oauth/v2/token", {
     method: "POST",
@@ -176,7 +199,7 @@ async function sendZohoMailApi(input: { from: string; to: string; replyTo?: stri
   const accounts = await zohoJson("https://mail.zoho.com/api/accounts", { headers: authHeaders }, "accounts");
   const data = accounts.data;
   const account = Array.isArray(data)
-    ? data.find((item) => item && typeof item === "object" && String((item as Record<string, unknown>).primaryEmailAddress || "").toLowerCase() === input.from.toLowerCase()) as Record<string, unknown> | undefined
+    ? data.find((item) => item && typeof item === "object" && accountSupportsFromAddress(item as Record<string, unknown>, input.from)) as Record<string, unknown> | undefined
     : undefined;
   const accountId = account?.accountId;
   if (typeof accountId !== "string" && typeof accountId !== "number") throw new Error("zoho_sender_account_not_found");
@@ -215,7 +238,7 @@ export async function sendEnquiryEmail(enquiry: CleanEnquiry, env: CloudflareWor
   const from = (env.ENQUIRY_FROM_EMAIL || "").trim();
   if (!provider) throw new EmailConfigError("No email provider is configured.");
   if (provider === "console") {
-    console.log(JSON.stringify({ event: enquiry.service === "Online audit report response" ? "audit_report_response_console_transport" : "enquiry_console_transport", form_type: enquiry.formType, service: enquiry.service }));
+    console.log(JSON.stringify({ event: enquiry.service === "Online audit report response" ? "audit_report_response_console_transport" : "enquiry_console_transport", form_type: enquiry.formType }));
     return { provider };
   }
   if (!to || !from || !validAddress(to) || !validAddress(from)) throw new EmailConfigError("The configured email destination or sender is invalid.");

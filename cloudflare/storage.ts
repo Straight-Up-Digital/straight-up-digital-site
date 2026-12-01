@@ -1,5 +1,6 @@
 import type { CleanEnquiry } from "../shared/validation.mts";
 import type { CustomerReport } from "../shared/client-report.mts";
+import { decryptPii, encryptPii } from "../shared/pii-vault.mts";
 import { FirestoreError, firestoreClientFromEnv, type FirestoreClientOptions, type FirestoreDocument, type FirestoreValue } from "./firestore.ts";
 import type { CloudflareWorkerEnv, IntakeFields, StoredEnquiry, StoredReport } from "./types.ts";
 
@@ -15,6 +16,13 @@ export interface EnquiryPage {
   items: StoredEnquiry[];
   nextCursor: string | null;
   hasMore: boolean;
+}
+
+export class FirestoreEnquiryPiiReadError extends Error {
+  constructor() {
+    super("Stored Firestore enquiry PII could not be decrypted or parsed");
+    this.name = "FirestoreEnquiryPiiReadError";
+  }
 }
 
 export interface PrivateDataStore {
@@ -79,12 +87,12 @@ interface FirestoreRestClientLike {
 }
 
 export class FirestoreDataStore implements PrivateDataStore {
-  private readonly env: Pick<CloudflareWorkerEnv, "FIRESTORE_PROJECT_ID" | "GOOGLE_FIRESTORE_SERVICE_ACCOUNT_JSON">;
+  private readonly env: Pick<CloudflareWorkerEnv, "FIRESTORE_PROJECT_ID" | "GOOGLE_FIRESTORE_SERVICE_ACCOUNT_JSON" | "CRM_PII_ENCRYPTION_KEYRING_JSON" | "CRM_PII_ACTIVE_ENCRYPTION_KEY_ID">;
   private readonly options: FirestoreClientOptions;
   private firestore: FirestoreRestClientLike | null = null;
 
   constructor(
-    env: Pick<CloudflareWorkerEnv, "FIRESTORE_PROJECT_ID" | "GOOGLE_FIRESTORE_SERVICE_ACCOUNT_JSON">,
+    env: Pick<CloudflareWorkerEnv, "FIRESTORE_PROJECT_ID" | "GOOGLE_FIRESTORE_SERVICE_ACCOUNT_JSON" | "CRM_PII_ENCRYPTION_KEYRING_JSON" | "CRM_PII_ACTIVE_ENCRYPTION_KEY_ID">,
     options: FirestoreClientOptions = {},
   ) {
     this.env = env;
@@ -98,11 +106,12 @@ export class FirestoreDataStore implements PrivateDataStore {
 
   async saveDeliveredEnquiry(enquiry: CleanEnquiry, receivedAt: string, id: string): Promise<void> {
     const fields = toFields(enquiry);
+    const fieldsJson = await encryptPii(this.env, { tenantId: "straight-up-digital", entityType: "website_enquiry", entityId: id }, JSON.stringify(fields));
     await this.client().patchDocument(ENQUIRY_COLLECTION, id, {
       id: { stringValue: id },
       receivedAt: { stringValue: receivedAt },
       sortKey: { stringValue: `${receivedAt}|${id}` },
-      fieldsJson: { stringValue: JSON.stringify(fields) },
+      fieldsJson: { stringValue: fieldsJson },
     }, false);
   }
 
@@ -124,16 +133,20 @@ export class FirestoreDataStore implements PrivateDataStore {
     const selected = documents.slice(0, limit);
     const items: StoredEnquiry[] = [];
     for (const document of selected) {
+      let id: string | null;
+      let receivedAt: string | null;
+      let rawFields: string | null;
       try {
-        const id = stringField(document, "id");
-        const receivedAt = stringField(document, "receivedAt");
-        const rawFields = stringField(document, "fieldsJson");
-        if (!id || !receivedAt || !rawFields) continue;
-        const fields = JSON.parse(rawFields) as IntakeFields;
-        if (!fields || typeof fields !== "object" || Array.isArray(fields)) continue;
-        items.push({ id, receivedAt, fields });
+        id = stringField(document, "id");
+        receivedAt = stringField(document, "receivedAt");
+        rawFields = stringField(document, "fieldsJson");
+        if (!id || !receivedAt || !rawFields) throw new Error("Stored enquiry metadata or ciphertext is missing");
+        const plaintext = await decryptPii(this.env, { tenantId: "straight-up-digital", entityType: "website_enquiry", entityId: id }, rawFields);
+        const fields: unknown = JSON.parse(plaintext);
+        if (!fields || typeof fields !== "object" || Array.isArray(fields)) throw new Error("Stored enquiry payload is invalid");
+        items.push({ id, receivedAt, fields: fields as IntakeFields });
       } catch {
-        // Ignore corrupt records; never return a raw or partially parsed document.
+        throw new FirestoreEnquiryPiiReadError();
       }
     }
     const last = items[items.length - 1];
@@ -151,9 +164,10 @@ export class FirestoreDataStore implements PrivateDataStore {
   async createReport(key: string, report: CustomerReport, expiresAt: string, createdAt: string): Promise<boolean> {
     const id = reportIdFromKey(key);
     if (!id) throw new FirestoreError(0, "configuration");
+    const ciphertext = await encryptPii(this.env, { tenantId: "straight-up-digital", entityType: "report_file", entityId: id }, JSON.stringify(report));
     try {
       await this.client().patchDocument(REPORT_COLLECTION, id, {
-        reportJson: { stringValue: JSON.stringify(report) },
+        reportJson: { stringValue: ciphertext },
         createdAt: { stringValue: createdAt },
         expiresAt: { stringValue: expiresAt },
       }, false);
@@ -170,10 +184,15 @@ export class FirestoreDataStore implements PrivateDataStore {
     if (!id) return null;
     const document = await this.client().getDocument(REPORT_COLLECTION, id);
     if (!document) return null;
-    const reportJson = stringField(document, "reportJson");
+    const reportCiphertext = stringField(document, "reportJson");
     const expiresAt = stringField(document, "expiresAt");
-    if (!reportJson || !expiresAt) return null;
-    try { return { report: JSON.parse(reportJson) as CustomerReport, expiresAt }; } catch { return null; }
+    if (!reportCiphertext || !expiresAt) throw new Error("Stored report ciphertext or expiry metadata is missing");
+    try {
+      const plaintext = await decryptPii(this.env, { tenantId: "straight-up-digital", entityType: "report_file", entityId: id }, reportCiphertext);
+      return { report: JSON.parse(plaintext) as CustomerReport, expiresAt };
+    } catch {
+      throw new Error("Stored report PII could not be decrypted or parsed");
+    }
   }
 
   async deleteReport(key: string): Promise<boolean> {

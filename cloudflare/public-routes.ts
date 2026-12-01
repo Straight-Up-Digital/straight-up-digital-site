@@ -9,6 +9,7 @@ import { FirestoreError, hasFirestoreConfiguration } from "./firestore.ts";
 import { rateLimit, RateLimitUnavailable } from "./security.ts";
 import { createReportKey, type PrivateDataStore } from "./storage.ts";
 import type { CloudflareWorkerEnv, EnquiryEmailSender, ReportEmailSender } from "./types.ts";
+import { encryptedPiiKeyId, encryptPii, keyedPiiDigestCandidates } from "../shared/pii-vault.mts";
 import { verifyTurnstile } from "./turnstile.ts";
 
 export interface PublicRouteDeps {
@@ -27,6 +28,39 @@ const reportRateError = (): Response => htmlResponse("Too many requests. Please 
 const ENQUIRY_RATE_WINDOW_MS = 10 * 60 * 1000;
 const ENQUIRY_RATE_LIMIT = 5;
 const localEnquiryRates = new Map<string, { count: number; expiresAt: number }>();
+
+async function saveCrmEnquiry(enquiry: import("../shared/validation.mts").CleanEnquiry, env: CloudflareWorkerEnv, receivedAt: string, newId: () => string): Promise<void> {
+  if (!env.CRM_DB) {
+    console.warn(JSON.stringify({ event: "crm_d1_intake_skipped", reason: "binding_unconfigured", form_type: enquiry.formType }));
+    return;
+  }
+  const day = receivedAt.slice(0, 10);
+  const canonical = JSON.stringify([day, enquiry.name, enquiry.businessName, enquiry.email, enquiry.phone, enquiry.websiteUrl, enquiry.service, enquiry.message, enquiry.formType]);
+  const externalIdCandidates = await keyedPiiDigestCandidates(env, "straight-up-digital", "website-enquiry", canonical);
+  const activeLookupId = env.CRM_PII_ACTIVE_LOOKUP_KEY_ID || "";
+  const externalId = externalIdCandidates.find((candidate) => candidate.startsWith(`hmac:v1:${activeLookupId}:`));
+  if (!externalId) throw new Error("Lookup active digest is unavailable");
+  const duplicatePlaceholders = externalIdCandidates.map(() => "?").join(",");
+  const id = newId();
+  const ciphertext = await encryptPii(env, { tenantId: "straight-up-digital", entityType: "website_enquiry", entityId: id }, JSON.stringify({
+    businessName: enquiry.businessName, contactName: enquiry.name, email: enquiry.email, phone: enquiry.phone,
+    message: enquiry.message, serviceInterest: enquiry.service, websiteUrl: enquiry.websiteUrl,
+  }));
+  const keyId = encryptedPiiKeyId(ciphertext);
+  const enquiryRow = env.CRM_DB.prepare(`INSERT INTO crm_website_enquiries
+    (tenant_id,id,external_id,business_name,contact_name,email,phone,message,service_interest,form_type,source,received_at,consent_given,consent_text_version,consent_timestamp,linked_contact_id,status,website_url)
+    SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?
+    WHERE NOT EXISTS (SELECT 1 FROM crm_website_enquiries WHERE tenant_id=? AND external_id IN (${duplicatePlaceholders}))
+    ON CONFLICT(tenant_id,external_id) DO NOTHING`)
+    .bind("straight-up-digital", id, externalId, "", "", "", "", "", "", enquiry.formType, "website_inbound", receivedAt, 1, enquiry.consentTextVersion, enquiry.consentTimestamp, "", "new", "", "straight-up-digital", ...externalIdCandidates);
+  const piiVaultRow = env.CRM_DB.prepare(`INSERT INTO crm_pii_vault
+    (tenant_id,entity_type,entity_id,ciphertext,key_id,payload_version,created_at,updated_at)
+    SELECT ?, 'website_enquiry', ?, ?, ?, 1, ?, ?
+    WHERE EXISTS (SELECT 1 FROM crm_website_enquiries WHERE tenant_id=? AND id=?)
+    ON CONFLICT(tenant_id,entity_type,entity_id) DO NOTHING`)
+    .bind("straight-up-digital", id, ciphertext, keyId, receivedAt, receivedAt, "straight-up-digital", id);
+  await env.CRM_DB.batch([enquiryRow, piiVaultRow]);
+}
 
 async function localEnquiryRateLimit(request: Request, nowMs: number): Promise<{ allowed: boolean; retryAfter: number }> {
   const ip = request.headers.get("cf-connecting-ip") || "unknown";
@@ -55,7 +89,6 @@ async function enquiryRateCheck(request: Request, env: CloudflareWorkerEnv, deps
         ...(error.stage ? { firestore_stage: error.stage } : {}),
         ...(error.failureType ? { firestore_failure_type: error.failureType } : {}),
         ...(error.causeName ? { oauth_error_name: error.causeName } : {}),
-        ...(error.causeMessage ? { oauth_error_message: error.causeMessage } : {}),
       } : {};
       console.warn(JSON.stringify({ event: "enquiry_persistent_rate_limit_failed", error_type: error instanceof Error ? error.name : "UnknownError", ...safeError }));
       result = await localEnquiryRateLimit(request, now);
@@ -139,7 +172,12 @@ export async function handleSubmitEnquiry(request: Request, env: CloudflareWorke
     } else {
       console.warn(JSON.stringify({ event: "crm_intake_storage_skipped", reason: "firestore_not_configured", form_type: enquiry.formType }));
     }
-    console.log(JSON.stringify({ event: "enquiry_delivered", form_type: enquiry.formType, service: enquiry.service, provider: sent.provider }));
+    try {
+      await saveCrmEnquiry(enquiry, env, new Date(nowFrom(deps)).toISOString(), deps.newId ?? (() => crypto.randomUUID()));
+    } catch (crmError) {
+      console.warn(JSON.stringify({ event: "crm_d1_intake_failed", form_type: enquiry.formType, error_type: crmError instanceof Error ? crmError.name : "UnknownError" }));
+    }
+    console.log(JSON.stringify({ event: "enquiry_delivered", form_type: enquiry.formType, provider: sent.provider }));
     return ack(acceptsHtml);
   } catch (error) {
     if (error instanceof EmailConfigError) {

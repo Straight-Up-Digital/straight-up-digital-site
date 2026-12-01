@@ -1,5 +1,6 @@
 import type { CleanEnquiry } from "../shared/validation.mts";
 import type { CustomerReport } from "../shared/client-report.mts";
+import type { PiiCryptoEnv } from "../shared/pii-vault.mts";
 
 export interface StaticAssetBinding { fetch(request: Request): Promise<Response> }
 export interface TcpSocketLike {
@@ -26,11 +27,15 @@ export interface D1StatementBinding {
   first<T extends Record<string, unknown>>(): Promise<T | null>;
   run(): Promise<{ success: boolean; meta?: { changes?: number } }>;
 }
-export interface D1DatabaseBinding { prepare(query: string): D1StatementBinding }
+export interface D1DatabaseBinding {
+  prepare(query: string): D1StatementBinding;
+  batch(statements: D1StatementBinding[]): Promise<Array<{ success: boolean; meta?: { changes?: number } }>>;
+}
 
-export interface CloudflareWorkerEnv {
+export interface CloudflareWorkerEnv extends PiiCryptoEnv {
   ASSETS: StaticAssetBinding;
   PAYMENTS_DB?: D1DatabaseBinding;
+  CRM_DB?: D1DatabaseBinding;
   FIRESTORE_PROJECT_ID?: string;
   GOOGLE_FIRESTORE_SERVICE_ACCOUNT_JSON?: string;
   APP_ENV?: string;
@@ -45,6 +50,7 @@ export interface CloudflareWorkerEnv {
   ZOHO_SMTP_SECURE?: string;
   ZOHO_API_CLIENT_ID?: string;
   ZOHO_API_CLIENT_SECRET?: string;
+  ZOHO_API_REFRESH_TOKEN?: string;
   RESEND_API_KEY?: string;
   POSTMARK_SERVER_TOKEN?: string;
   POSTMARK_MESSAGE_STREAM?: string;

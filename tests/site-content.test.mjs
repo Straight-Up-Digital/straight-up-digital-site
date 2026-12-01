@@ -15,6 +15,7 @@ const pricingPage = read("../src/pages/pricing.astro");
 const bundlesPage = read("../src/pages/bundles.astro");
 const bundleData = read("../src/data/bundles.ts");
 const form = read("../src/components/EnquiryForm.astro");
+const serviceOptions = read("../shared/enquiry-service-options.mts");
 const whatsapp = read("../src/components/WhatsAppButton.astro");
 const styles = read("../src/styles/global.css");
 const layout = read("../src/layouts/BaseLayout.astro");
@@ -74,13 +75,13 @@ test("hosting tiers show both billing choices and prefill the requested plan", (
   assert.match(pricingPage, /contact\?plan=\$\{plan\.slug\}&billing=annual#enquiry/);
   assert.match(home, /contact\?plan=domain#enquiry/);
   assert.match(pricingPage, /contact\?plan=domain#enquiry/);
-  assert.match(form, /Additional domain registration or renewal request/);
+  assert.match(serviceOptions, /Additional domain registration or renewal request/);
   assert.match(form, /data-plan-requests=\{JSON\.stringify\(planRequests\)\}/);
   assert.match(form, /new URLSearchParams\(window\.location\.search\)/);
   assert.match(form, /serviceSelect\.value = requestedPlan/);
   assert.match(form, /annual recurring hosting/);
   assert.match(form, /accepted payment method/);
-  assert.match(form, /onceOffEdits\.map/);
+  assert.match(serviceOptions, /onceOffEdits\.map/);
 });
 
 test("website and hosting bundles separate one-time builds from recurring hosting", () => {
@@ -104,9 +105,10 @@ test("website and hosting bundles separate one-time builds from recurring hostin
   assert.match(bundlesPage, /bundleDiscountPercent\}% annual bundle discount/);
   assert.match(bundleData, /websiteOffer\.buildOnceOffZar \+ hostingPlan\.priceAnnualZar/);
   assert.match(bundleData, /websitePackage\.priceZar \+ hostingPlan\.priceAnnualZar/);
-  assert.match(form, /websiteHostingBundles\.map/);
-  assert.match(form, /5% discount/s);
-  assert.match(form, /hosting renews at .*recurring annually/s);
+  assert.match(serviceOptions, /websiteHostingBundles\.map\(hostingBundleLabel\)/);
+  assert.match(serviceOptions, /websiteBuildHostingBundles\.map\(websiteBuildBundleLabel\)/);
+  assert.match(serviceOptions, /5% discount/s);
+  assert.match(serviceOptions, /recurring after year one; 5% discount/s);
   assert.match(styles, /\.bundle-prices\s*\{[^}]*display:\s*grid/s);
   assert.match(footerNavigation, /label: "Bundles", href: "\/bundles"/);
 });
@@ -117,8 +119,8 @@ test("the R1,500 website price is limited to the one-page starter", () => {
   assert.match(pricingData, /maximumPages: 1/);
   assert.match(faqs, /One-Page Starter R1,500; Five-Page Business R3,500/i);
   assert.doesNotMatch(faqs, /five-page small-business website is R1,500/i);
-  assert.match(form, /One-Page Starter/);
-  assert.match(form, /R1,500/);
+  assert.match(serviceOptions, /websiteBuildPackages\.map\(websiteBuildLabel\)/);
+  assert.match(serviceOptions, /buildMilestoneText/);
   assert.match(pricingPage, /One-page starter website/);
   const servicesData = read("../src/data/services.ts");
   assert.match(servicesData, /One-Page Starter/);
@@ -181,7 +183,7 @@ test("services open dedicated pages and expose specialist build scopes and plan 
   assert.match(servicesPage, /href=\{`\/services\/\$\{service\.slug\}`\}/);
   assert.match(servicesPage, /href="\/pricing#monthly-support"/);
   assert.match(servicesPage, /href="\/pricing#hosting-packages"/);
-  assert.match(form, /Object\.fromEntries\(services\.map/);
+  assert.match(serviceOptions, /Object\.fromEntries\(services\.map/);
   assert.match(serviceDetailPage, /getStaticPaths/);
   assert.match(serviceDetailPage, /\/contact\?plan=/);
   assert.match(serviceDetailPage, /canonicalPath=\{`\/services\/\$\{service\.slug\}`\}/);
