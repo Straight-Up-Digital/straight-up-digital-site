@@ -3,9 +3,9 @@
 **Review date:** 2026-11-30
 **Scope:** Production migrations `0004` through `0009`
 **Database:** `straight-up-digital-crm-eu` (`9aa8f292-532e-4e94-91cf-dfe79b4349ef`), D1 region `EEUR`
-**Overall verdict:** Migrations `0004`–`0009` were applied and verified in production on 2026-11-30. CRM Worker deployment remains blocked by missing production keyrings/bootstrap and incomplete PII coverage; see the execution addendum below.
+**Current verdict (1 December 2026):** Migrations `0001`–`0009` are applied; the CRM Worker is deployed and production PII keyrings are installed. The owner setup secret/account remain absent and application-level PII coverage is incomplete. A fail-closed API gate is now in the `launch-cleanup` branch with production readiness set to false, but that change is not deployed. The CRM is not ready for customer records; see the latest addendum below.
 
-## Summary
+## Pre-execution summary (historical; superseded by execution addenda)
 
 The production migration ledger records `0001_crm.sql`, `0002_secure_crm.sql`, and `0003_enquiry_website_url.sql` as applied. Migrations `0004` through `0009` are pending. The live D1 schema contains the referenced baseline tables, and the captured columns/keys generally support the additive changes. The main rollout stop is `0007_payment_commission_workflow.sql`, whose own comment says to use the approved EU test D1 first and not apply it to production yet. Do not skip `0007` and apply later migrations out of order.
 

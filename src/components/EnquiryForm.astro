@@ -313,7 +313,7 @@ const consentVersion = "privacy-1.0-2026-11-15";
   if (source && !source.value) source.value = window.location.pathname;
 
   const field = (name: FieldName) =>
-    form?.querySelector<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(
+    form?.querySelector<HTMLElement>(
       `[name="${name}"]`,
     ) ?? null;
 
@@ -430,12 +430,11 @@ const consentVersion = "privacy-1.0-2026-11-15";
     if (alertBox) alertBox.hidden = true;
   };
 
-  form?.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(
-    "input, select, textarea",
-  ).forEach((input) => {
+  form?.querySelectorAll("input, select, textarea").forEach((input) => {
     input.addEventListener("input", () => {
       if (input.getAttribute("aria-invalid") === "true") {
-        setError(input.name as FieldName, null);
+        const name = input.getAttribute("name");
+        if (name && name in messages) setError(name as FieldName, null);
       }
     });
   });
@@ -510,9 +509,10 @@ const consentVersion = "privacy-1.0-2026-11-15";
       }
 
       if (!response.ok) {
-        const detail = await response.json().catch(() => null);
+        const detail: unknown = await response.json().catch(() => null);
         const message =
-          detail && typeof detail.message === "string"
+          typeof detail === "object" && detail !== null &&
+          "message" in detail && typeof detail.message === "string"
             ? detail.message
             : "Something went wrong on our side. Nothing was sent. Please try again, or use the contact details on the Contact page if it keeps happening.";
         throw new Error(message);

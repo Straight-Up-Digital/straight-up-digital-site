@@ -12,7 +12,7 @@ const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache
 
 type Role = "owner" | "admin" | "consultant";
 type User = { id: string; email: string; full_name: string; role: Role; active: number; commission_agreement_id: string };
-type Env = { CRM_DB: D1Database; ASSETS: Fetcher; APP_ENV: string; CRM_OWNER_SETUP_SECRET?: string } & PiiCryptoEnv;
+type Env = { CRM_DB: D1Database; ASSETS: Fetcher; APP_ENV: string; CRM_OWNER_SETUP_SECRET?: string; CRM_PII_RELEASE_READY?: string } & PiiCryptoEnv;
 type Session = { user: User; csrf: string; tokenHash: string };
 
 function reply(data: unknown, status = 200): Response {
@@ -356,6 +356,9 @@ async function route(request: Request, env: Env): Promise<Response> {
   const u = new URL(request.url), path = u.pathname, method = request.method;
   if (path === "/api/health" && method === "GET") return reply({ ok: true, env: env.APP_ENV || "unknown" });
   if (path === "/api/setup/status" && method === "GET") return setupStatus(env);
+  if (env.APP_ENV === "production" && env.CRM_PII_RELEASE_READY !== "true") {
+    return err(503, "CRM personal-data workflows are temporarily disabled pending verified data-protection controls");
+  }
   if (path === "/api/setup/complete" && method === "POST") return completeOwnerSetup(request, env);
   if (path === "/api/setup/password" && method === "POST") return completeInvitedPassword(request, env);
   if (path === "/api/login" && method === "POST") return login(request, env);

@@ -1,49 +1,35 @@
-# Straight Up Digital launch checklist (updated 25 November 2026)
+# Straight Up Digital launch status (updated 1 December 2026)
 
-## Code and content ready (not proof of live operations)
+## Completed or present in the repository
 
-- [x] Website code targets Cloudflare Workers with static assets; Netlify is removed from the code, build and workflow.
+- [x] Astro marketing website and Worker routes target Cloudflare; Netlify workflow/build configuration was removed from the code branch.
+- [x] Public location copy is proudly South African and online-only. The street address is not public site data, footer content or Organization JSON-LD.
+- [x] Website packages, pricing, 5% annual bundles, policies, SEO metadata and credited service imagery are present in the site source.
+- [x] Website intake has server-side service validation, PII-minimal logs and synthetic email/storage tests.
+- [x] New website D1 enquiry payloads are written to the encrypted PII vault with legacy plaintext columns blank; Firestore enquiry and report payloads are encrypted in the storage adapter.
+- [x] Production D1 schema migrations `0001`–`0009` are applied; independent production PII keyrings are installed on the website and CRM Workers.
+- [x] PR #2 is open from `launch-cleanup` to `main`. Current edits must still be tested, committed, pushed, reviewed, merged and deployed before they are live.
 
-- [x] Service cards link to detail pages, and the specialist website-build page has credited free-use images.
+## Must remain blocked before CRM customer use
 
-- [x] Client-facing `/bundles` page pairs website packages with annual hosting. The owner-approved 5% discount applies to the build plus first hosting year, rounded to the nearest R10. The once-off bundle includes year one; annual hosting renews after it.
+- [ ] Complete PII protection across user identities, contacts/notes, activities, finance, assignment reasons, commission, audit and report paths, including all reads and exports.
+- [ ] Keep the new production CRM API gate at `CRM_PII_RELEASE_READY=false`. It is on the branch but has not been deployed. Do not set it to true until the full PII inventory and synthetic tests pass.
+- [ ] Add and pass synthetic tests for ciphertext-at-rest, authorized decrypt, role scoping, missing/corrupt keys, and PII-free errors/logs. The last full test run predates the current gate/copy changes and must be repeated before merge.
+- [ ] Run authenticated production smoke tests with synthetic records only after the safe release is deployed. Do not inspect customer row values.
+- [ ] Configure the one-time owner setup secret and create the owner account only after the preceding gates pass. The owner must enter their own name, work email and password through HTTPS; do not send passwords in chat.
+- [ ] Do not invite representatives or import the historical CRM until the owner flow, permissions, commission agreement checks, backup/restore and retention controls are verified.
 
-- [x] Enquiry form supports bundle prefill. The page remains quote-only; checkout is not enabled.
+## Historical data and backups: no-import/no-delete hold
 
-- [x] Enquiry, email, Firestore and private CRM bridge code has synthetic test coverage. Live Zoho delivery, Firestore configuration, and CRM receipt are not verified in this release.
+- The local SQLite CRM, historical Firestore data, the encrypted D1 snapshot, R2 objects and local archives remain untouched. Do not read or copy customer row values, migrate them, or delete any records/backups as part of this release work.
+- Firestore history is uninspected. Backup expiry/retention settings are unverified; no fixed retention schedule is claimed. Restore or migration requires a separate approved controlled procedure.
 
-## Before telling customers about it
+## Other launch gates
 
-- [x] After promotion, confirm HTTPS and the public pages on `https://straightupdigital.co.za` and `https://www.straightupdigital.co.za`; production custom domains are already configured on the Cloudflare Worker.
+- [ ] Verify production enquiry email arrival and encrypted CRM persistence end to end with synthetic data. Unit tests do not prove inbox arrival or CRM sync.
+- [ ] Keep Paystack checkout and live credentials off until successful end-to-end checkout, webhook acknowledgement, cancellation/refund and lifecycle tests pass and the owner confirms activation. The public site currently says checkout is inactive.
+- [ ] Confirm cross-border POPIA safeguards and configure/document lawful retention periods with the responsible owner/adviser. The D1 region is EU; the Firestore region and mail-processing locations have not been fully verified for this notice.
+- [ ] Netlify code/workflow references have been removed from the branch; separately verify the Netlify dashboard project and build hooks before deleting them.
+- [ ] After approval and merge, deploy the reviewed website/CRM release to Cloudflare and verify public pages, canonical metadata, production domains and the expected CRM hold state. Deployment is not part of this code-only follow-up.
 
-- [ ] Add the MX record and Zoho Mail records for `Hello@straightupdigital.co.za` in Cloudflare DNS, then send a test email both ways.
-
-- [ ] Confirm a test enquiry reaches the inbox and the CRM sync picks it up.
-
-- [ ] Create a Turnstile widget for the domain, set `PUBLIC_TURNSTILE_SITE_KEY` at build time and `TURNSTILE_SECRET_KEY` as a Worker secret.
-
-- [ ] After merging the workflow removal, inspect the Netlify dashboard and separately confirm whether the old site/build hooks should be deleted.
-
-- [ ] Review bundle prices and written renewal/payment terms against costs, rep commission, tax/VAT status, owner pay and buffer before treating them as approved commercial prices.
-
-## Later
-
-- [ ] Online client reports: generate a separate `AUDIT_REPORT_PUBLISH_TOKEN`, set it with Wrangler and the CRM `.env`, then enable and test. See [`docs/online-report-setup.md`](docs/online-report-setup.md). Self-service audit, final quote and accept/pay flow stay disabled until all audit, quote, payment and storage paths pass synthetic end-to-end tests.
-
-- [ ] Review POPIA cross-border handling (Cloudflare edge, Zoho US data centre, mailbox and CRM retention).
-
-- [ ] Paystack checkout. The 11 approved Test Mode Plans exist; no Payment Pages or customer subscriptions have been created. One earlier R750 QA transaction was confirmed abandoned. A later controlled R750 Test Mode Starter Brand deposit completed successfully, its callback showed **Payment verified**, and its isolated EU D1 order is paid; no service was provisioned. Webhook delivery remains unverified because Paystack’s new webhook-history route is access-restricted for this non-live/non-compliant account and the legacy route is not found; do not treat the callback or D1 row as webhook proof. After the test, the Test Worker was redeployed at version `d9107085-0d47-4673-bc19-17c7fdb5953c` with `workers_dev=false`; Wrangler reported no routing targets. The saved Test Mode callback/webhook URLs therefore currently point to a closed route. Keep Live Mode and production checkout disabled. Re-enable the Test route only when resuming webhook verification, then confirm the `charge.success` event and successful 2xx response. Add owner notifications, CRM/service lifecycle, cancellation/refund handling, and production secret setup before live readiness. Standalone annual hosting collects its first payment at signup; bundles remain one-off and include year one, with hosting renewal after that year. See [`docs/paystack-setup.md`](docs/paystack-setup.md).
-
-- [x] Reseller hosting operations. See [`docs/sa-hosting-and-domain-reseller-options.md`](docs/sa-hosting-and-domain-reseller-options.md).
-
-## Owner-confirmed public details
-
-- Identity: **St. John Ritchie trading as Straight Up Digital**. Do not describe the sole proprietorship as a registered company.
-
-- Public address: 6 Jacks Close, Port Alfred, South Africa, 6170.
-
-- Contact: `Hello@straightupdigital.co.za` and `+27 62 065 3503`.
-
-- Hosting offers: Starter Brand R129/month, Business Pro R249/month, Team Unlimited R449/month. Customers submit a request; terms are confirmed before payment.
-
-- Analytics and tracking are disabled.
+For technical evidence and current blockers, see [`PII_ENCRYPTION_STEP2.md`](PII_ENCRYPTION_STEP2.md), [`CRM_PRODUCTION_MIGRATION_REVIEW.md`](CRM_PRODUCTION_MIGRATION_REVIEW.md), and [`PLACEHOLDERS.md`](PLACEHOLDERS.md).

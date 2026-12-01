@@ -1,6 +1,6 @@
 # Website package pricing: South African market checks
 
-**Checked:** 25 November 2026. **Purpose:** support Straight Up Digital's proposed entry packages for Eastern Cape small businesses. Public listings are examples, not a like-for-like market average. Prices can change and some providers do not state whether VAT is included.
+**Checked:** 25 November 2026. **Purpose:** support Straight Up Digital's proposed entry packages for South African small businesses. Public listings are examples, not a like-for-like market average. Prices can change and some providers do not state whether VAT is included.
 
 ## Comparable published offers
 
@@ -14,7 +14,7 @@
 
 **Small online shop.** iNetAxis lists a basic e-commerce package from R4,500 but does not specify a checkout/payment and inventory scope equivalent to a tested store. Pixaloom estimates R15,000–R25,000 for a focused store with catalogue, checkout and one hosted payment integration. Amandla lists broader WooCommerce builds at R20,000–R80,000+. WooCommerce's core software has no platform subscription or revenue share, but hosting and optional extensions cost extra. [14] [15] [16] [17]
 
-The local references do not establish an Eastern Cape discount or a regional market average. They support a value-led local offer only when Straight Up Digital clearly limits its defined entry scopes. Hosting/domain renewals, licences, messaging, payment transaction costs, courier services, custom booking/channel-manager integrations and ongoing maintenance must be identified separately. For example, NightsBridge lists accommodation booking/channel-management plans from R660/month excluding VAT for 1–5 units; BookingPress lists a premium plugin licence from US$89/year; PayFast publishes transaction fees separately from website-build fees. [18] [19] [20]
+The references do not establish a region-specific discount or a national market average. They support a value-led offer only when Straight Up Digital clearly limits its defined entry scopes. Hosting/domain renewals, licences, messaging, payment transaction costs, courier services, custom booking/channel-manager integrations and ongoing maintenance must be identified separately. For example, NightsBridge lists accommodation booking/channel-management plans from R660/month excluding VAT for 1–5 units; BookingPress lists a premium plugin licence from US$89/year; PayFast publishes transaction fees separately from website-build fees. [18] [19] [20]
 
 ## SinJin's confirmed public prices (25 November 2026)
 

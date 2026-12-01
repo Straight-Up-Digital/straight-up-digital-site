@@ -70,7 +70,7 @@ export const pricingFaqs: Faq[] = [
   {
     question: "Do you work outside South Africa?",
     answer:
-      "Straight Up Digital is based in Port Alfred, Eastern Cape, South Africa. If your business is elsewhere, send an enquiry and we will confirm whether the work can be supported remotely or in your area.",
+      "Straight Up Digital operates online and serves businesses across South Africa. Send an enquiry and we will confirm whether the work can be supported remotely for your business.",
   },
   {
     question: "How do I request a hosting plan?",

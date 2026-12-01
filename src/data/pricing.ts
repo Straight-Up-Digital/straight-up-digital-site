@@ -164,7 +164,7 @@ export const monthlyRetainers: MonthlyRetainer[] = [
     level: 3,
     name: "Active Growth",
     priceZarPerMonth: 699,
-    headline: "Answer real customer questions and reach nearby Eastern Cape towns every month.",
+    headline: "Answer real customer questions and reach nearby towns in your service area every month.",
     bestFor: "Guest houses, B&Bs, contractors and growing service businesses.",
     includedHosting: "Business Pro hosting, normally R249/month",
     whatYouGet: [

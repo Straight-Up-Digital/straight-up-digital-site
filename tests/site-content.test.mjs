@@ -9,6 +9,7 @@ const siteData = read("../src/data/site.ts");
 const privacy = read("../src/pages/privacy.astro");
 const terms = read("../src/pages/terms.astro");
 const policies = read("../src/pages/policies.astro");
+const contactPage = read("../src/pages/contact.astro");
 const pricing = read("../src/data/pricing.ts");
 const home = read("../src/pages/index.astro");
 const pricingPage = read("../src/pages/pricing.astro");
@@ -28,16 +29,21 @@ const faqs = read("../src/data/faqs.ts");
 const digitalAudit = read("../src/pages/digital-audit.astro");
 const footerNavigation = read("../src/data/navigation.ts");
 const about = read("../src/pages/about.astro");
+const servicesIndexPage = read("../src/pages/services.astro");
+const serviceDetailTemplate = read("../src/pages/services/[slug].astro");
 const core = read("../src/components/Core.astro");
 const businessIllustration = read("../public/illustrations/local-business-digital.svg");
 
-test("public business identity and locality are owner-supplied", () => {
+test("public business identity is owner-supplied and service area is online-only South Africa", () => {
   assert.match(siteData, /St\. John Ritchie trading as Straight Up Digital/);
-  assert.match(siteData, /6 Jacks Close, Port Alfred, South Africa, 6170/);
   assert.match(privacy, /ownerSupplied\.legalEntity/);
   assert.match(terms, /ownerSupplied\.legalEntity/);
   assert.match(footer, /ownerSupplied\.legalEntity/);
   assert.match(footer, /South African law, including POPIA/);
+  assert.match(footer, /Proudly South African\. Online-only, serving clients nationwide/);
+  assert.match(contactPage, /Online-only, serving clients nationwide/);
+  assert.match(layout, /areaServed: \{ "@type": "Country", name: "South Africa" \}/);
+  assert.doesNotMatch(`${siteData}\n${privacy}\n${terms}\n${policies}\n${contactPage}\n${layout}\n${footer}\n${home}\n${faqs}\n${about}\n${pricingPage}\n${bundlesPage}\n${servicesIndexPage}\n${serviceDetailTemplate}\n${digitalAudit}`, /6 Jacks Close|Port Alfred|Eastern Cape|6170/);
   assert.doesNotMatch(`${privacy}\n${terms}`, /Draft for review|Owner to confirm|placeholder-note|privacy-draft|terms-draft/);
 });
 
@@ -249,10 +255,8 @@ test("the intended custom domain is canonical and present in social/business met
   assert.match(layout, /<link rel="canonical" href=\{canonical\}/);
   assert.match(layout, /property="og:url" content=\{canonical\}/);
   assert.match(layout, /name="twitter:card"/);
-  assert.match(layout, /"@type": "PostalAddress"/);
-  assert.match(layout, /streetAddress: "6 Jacks Close"/);
-  assert.match(layout, /addressLocality: "Port Alfred"/);
-  assert.match(layout, /postalCode: "6170"/);
+  assert.match(layout, /areaServed: \{ "@type": "Country", name: "South Africa" \}/);
+  assert.doesNotMatch(layout, /PostalAddress|streetAddress|addressLocality|postalCode/);
 });
 
 
@@ -265,7 +269,7 @@ test("Paystack readiness copy does not promise recurring Capitec Pay", () => {
 test("public audit copy describes reviewed reports without promising the disabled online report feature", () => {
   assert.match(faqs, /After review, we share a customer-ready report/);
   assert.doesNotMatch(`${faqs}\n${digitalAudit}`, /private online report|report page|link expires after 30 days/);
-  assert.match(faqs, /based in Port Alfred, Eastern Cape, South Africa/);
+  assert.match(faqs, /operates online and serves businesses across South Africa/);
   assert.match(faqs, /How do I request a hosting plan/);
   assert.match(digitalAudit, /After review, we\s+share a customer-ready report/);
   assert.match(digitalAudit, /Ask a question or arrange a discussion with us/);

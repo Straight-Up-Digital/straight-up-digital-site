@@ -176,3 +176,31 @@ test("representative commission details are scoped to the representative's verif
   assert.match(query.sql, /a\.agreement_version=c\.agreement_version/u);
   assert.deepEqual(query.values, ["straight-up-digital", "synthetic-rep"]);
 });
+
+test("production PII release gate blocks CRM workflows without touching D1 and preserves health", async () => {
+  const { db } = await seed();
+  const productionEnv = { ...env(db), APP_ENV: "production", CRM_PII_RELEASE_READY: "false" };
+  for (const [path, method] of [
+    ["/api/login", "POST"],
+    ["/api/setup/complete", "POST"],
+    ["/api/contacts", "GET"],
+    ["/api/activities?contactId=rep-contact", "GET"],
+    ["/api/admin/finance", "GET"],
+    ["/api/enquiries", "GET"],
+    ["/api/commissions", "GET"],
+    ["/api/admin/audit", "GET"],
+  ]) {
+    const request = new Request(`https://crm.example.test${path}`, {
+      method,
+      headers: { Origin: "https://crm.example.test", "Content-Type": "application/json" },
+      ...(method === "POST" ? { body: "{}" } : {}),
+    });
+    const response = await worker.fetch(request, productionEnv);
+    assert.equal(response.status, 503, `${method} ${path} must remain gated`);
+  }
+  assert.equal(db.calls.length, 0, "gated production requests must not query or write D1");
+  const health = await worker.fetch(new Request("https://crm.example.test/api/health"), productionEnv);
+  assert.equal(health.status, 200);
+  assert.deepEqual(await health.json(), { ok: true, env: "production" });
+  assert.equal(db.calls.length, 0);
+});
