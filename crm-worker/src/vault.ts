@@ -18,6 +18,14 @@ export interface EncryptedVaultPayload {
   ciphertext: string;
   keyId: string;
 }
+export interface VaultWriteGuard {
+  sql: string;
+  bindings: Array<string | number>;
+}
+
+export function lookupToken(candidate: LookupCandidate): string {
+  return `hmac:v1:${candidate.keyId}:${candidate.digest}`;
+}
 
 export async function encryptVaultPayload(
   env: VaultEnv,
@@ -50,13 +58,17 @@ export function vaultUpsertStatement(
   context: PiiContext,
   encrypted: EncryptedVaultPayload,
   now: string,
+  guard?: VaultWriteGuard,
 ): D1PreparedStatement {
-  return db.prepare(`INSERT INTO crm_pii_vault
-    (tenant_id,entity_type,entity_id,ciphertext,key_id,payload_version,created_at,updated_at)
-    VALUES(?,?,?,?,?,1,?,?)
+  const insert = guard
+    ? `INSERT INTO crm_pii_vault (tenant_id,entity_type,entity_id,ciphertext,key_id,payload_version,created_at,updated_at)
+      SELECT ?,?,?,?,?,1,?,? WHERE ${guard.sql}`
+    : `INSERT INTO crm_pii_vault (tenant_id,entity_type,entity_id,ciphertext,key_id,payload_version,created_at,updated_at)
+      VALUES(?,?,?,?,?,1,?,?)`;
+  return db.prepare(`${insert}
     ON CONFLICT(tenant_id,entity_type,entity_id) DO UPDATE SET
       ciphertext=excluded.ciphertext,key_id=excluded.key_id,payload_version=excluded.payload_version,updated_at=excluded.updated_at`)
-    .bind(context.tenantId, context.entityType, context.entityId, encrypted.ciphertext, encrypted.keyId, now, now);
+    .bind(context.tenantId, context.entityType, context.entityId, encrypted.ciphertext, encrypted.keyId, now, now, ...(guard?.bindings || []));
 }
 
 export async function lookupIdentityCandidates(
@@ -74,11 +86,15 @@ export function lookupHashStatements(
   kind: "email" | "phone",
   candidates: LookupCandidate[],
   createdAt: string,
+  guard?: VaultWriteGuard,
 ): D1PreparedStatement[] {
-  return candidates.map((candidate) => db.prepare(`INSERT INTO crm_pii_lookup_hashes
-    (tenant_id,entity_type,entity_id,identity_type,key_id,lookup_hmac,created_at)
-    VALUES(?,?,?,?,?,?,?)
+  const insert = guard
+    ? `INSERT INTO crm_pii_lookup_hashes (tenant_id,entity_type,entity_id,identity_type,key_id,lookup_hmac,created_at)
+      SELECT ?,?,?,?,?,?,? WHERE ${guard.sql}`
+    : `INSERT INTO crm_pii_lookup_hashes (tenant_id,entity_type,entity_id,identity_type,key_id,lookup_hmac,created_at)
+      VALUES(?,?,?,?,?,?,?)`;
+  return candidates.map((candidate) => db.prepare(`${insert}
     ON CONFLICT(tenant_id,entity_type,entity_id,identity_type,key_id) DO UPDATE SET
       lookup_hmac=excluded.lookup_hmac`)
-    .bind(context.tenantId, context.entityType, context.entityId, kind, candidate.keyId, candidate.digest, createdAt));
+    .bind(context.tenantId, context.entityType, context.entityId, kind, candidate.keyId, candidate.digest, createdAt, ...(guard?.bindings || [])));
 }

@@ -1,400 +1,324 @@
 ---
 import BaseLayout from "../layouts/BaseLayout.astro";
-import Core from "../components/Core.astro";
 import CtaBand from "../components/CtaBand.astro";
-import { categories, exampleCoverage, exampleScore } from "../data/categories";
-import { services, serviceStatusMeta } from "../data/services";
-import { steps } from "../data/steps";
+import { hostingPlans, monthlyRetainers, websiteBuildPackages } from "../data/pricing";
+import { websiteBuildHostingBundles, websiteHostingBundles } from "../data/bundles";
 import { site } from "../data/site";
-import { websiteBuildPackages } from "../data/pricing";
-import {
-  domainOffer,
-  hostingBillingNotice,
-  hostingPlans,
-  websiteOffer,
-} from "../data/pricing";
 
 const description =
-  "Straight Up Digital offers affordable website packages, hosting bundles and human-reviewed digital audits for small businesses across South Africa.";
-const formatZar = (amount: number): string =>
-  `R${amount.toLocaleString("en-US")}`;
+  "Fixed-scope websites, digital support and free human-reviewed business audits for small businesses across South Africa.";
+const zar = (amount: number) => `R${amount.toLocaleString("en-ZA")}`;
+const packageBySlug = (slug: string) => websiteBuildPackages.find((item) => item.slug === slug);
+const starterPrice = packageBySlug("one-page-starter")!.priceZar;
 
-const outcomes = [
+const websiteBuildPrices = websiteBuildPackages.map((item) => item.priceZar);
+const hostingMonthlyFrom = Math.min(...hostingPlans.map((plan) => plan.priceMonthlyZar));
+const hostingAnnualFrom = Math.min(...hostingPlans.map((plan) => plan.priceAnnualZar));
+const supportMonthlyFrom = Math.min(...monthlyRetainers.map((plan) => plan.priceZarPerMonth));
+const supportMonthlyTo = Math.max(...monthlyRetainers.map((plan) => plan.priceZarPerMonth));
+const allBundles = [...websiteHostingBundles, ...websiteBuildHostingBundles];
+const firstYearBundleFrom = Math.min(...allBundles.map((bundle) => bundle.annual.priceZar));
+const homeProductCards = [
   {
-    index: "01",
-    title: "Understand",
-    body: "See how your website, Google listing, social profiles, content, reputation and business identity look to a customer who has never heard of you.",
+    number: "01",
+    category: "WEBSITE BUILDS",
+    title: "Fixed-price website packages",
+    price: `${zar(Math.min(...websiteBuildPrices))} to ${zar(Math.max(...websiteBuildPrices))}`,
+    cadence: "once-off",
+    description: "Six clear scopes, from a one-page starter to a small online shop.",
+    note: "Pay 50% to start and 50% at launch, after preview.",
+    href: "/services/website-design-and-development#website-packages",
+    action: "Compare all six builds",
   },
   {
-    index: "02",
-    title: "Improve",
-    body: "Get a prioritised list of fixes, ordered by what is likely to make the biggest difference — not a ninety-page document nobody reads.",
+    number: "02",
+    category: "BUILD + EMAIL BUNDLES",
+    title: "Website and business email",
+    price: `From ${zar(firstYearBundleFrom)}`,
+    cadence: "once-off, paid in full",
+    description: "A discounted website build with the first year of a business email plan included.",
+    note: `After year one, email hosting renews from ${zar(hostingAnnualFrom)} per year, recurring annually.`,
+    href: "/bundles#bundle-packages",
+    action: "Compare bundle offers",
   },
   {
-    index: "03",
-    title: "Grow",
-    body: "Put the fundamentals in place that make it easier for customers to find you, trust you and get in touch.",
+    number: "03",
+    category: "BUSINESS EMAIL + DOMAIN",
+    title: "Professional email plans",
+    price: `From ${zar(hostingMonthlyFrom)}`,
+    cadence: "per month",
+    description: "Business email with a managed .co.za domain and support for your team.",
+    note: `Annual option: ${zar(hostingAnnualFrom)} per year, recurring annually.`,
+    href: "/pricing#hosting-packages",
+    action: "Compare email plans",
+  },
+  {
+    number: "04",
+    category: "ONGOING DIGITAL CARE",
+    title: "Care and support plans",
+    price: `From ${zar(supportMonthlyFrom)}`,
+    cadence: `per month, up to ${zar(supportMonthlyTo)}`,
+    description: "Five monthly service levels, from website care to a full digital desk.",
+    note: "Review each plan's included work before you enquire.",
+    href: "/pricing#support-packages",
+    action: "Compare care plans",
   },
 ];
 
-const trustPoints = [
+const solutionTiles = [
   {
-    title: "We will not promise a ranking.",
-    body: "Search results change with location, device, competition and decisions we do not control. The audit shows what can be improved, never a guaranteed position.",
+    title: "Website design",
+    image: "/images/art-directed/website-design.webp",
+    alt: "A responsive website concept displayed on a desktop screen and phone.",
+    detail: "Mobile-ready pages with clear customer contact routes.",
+    price: `Packages from ${zar(starterPrice)} once-off`,
+    href: "/services/website-design-and-development#website-packages",
   },
   {
-    title: "We will not invent numbers.",
-    body: "The audit does not measure traffic, search volume, revenue or conversions. It says so in the report instead of dressing up a guess as data.",
+    title: "Online shops",
+    image: "/images/art-directed/online-shop.webp",
+    alt: "A tablet showing a minimalist homeware catalogue beside ceramic objects and folded fabric.",
+    detail: "A small catalogue, basic cart and orders by WhatsApp or email.",
+    price: `${zar(packageBySlug("online-shop")!.priceZar)} once-off`,
+    href: "/services/website-design-and-development#package-online-shop",
   },
   {
-    title: "We will not hide what we could not check.",
-    body: "Every category is marked Assessed or Not verified. Coverage and confidence are shown next to the score, so you know what it is built on.",
+    title: "Guest houses & stays",
+    image: "/images/art-directed/guest-house.webp",
+    alt: "A light-filled guest room with a stone wall and a view across coastal greenery.",
+    detail: "Rooms, facilities, location and links to an existing booking site.",
+    price: `${zar(packageBySlug("guesthouse")!.priceZar)} once-off`,
+    href: "/services/website-design-and-development#package-guesthouse",
   },
   {
-    title: "We will not pad a report.",
-    body: "Recommendations are ordered by what is likely to matter most, with the effort each one takes. If something can wait, it is listed as something that can wait.",
+    title: "Restaurants & cafés",
+    image: "/images/art-directed/restaurant.webp",
+    alt: "A plated restaurant dish with seafood, herbs and vegetables.",
+    detail: "Menu, hours, map, gallery and a WhatsApp action.",
+    price: `${zar(packageBySlug("restaurant-cafe")!.priceZar)} once-off`,
+    href: "/services/website-design-and-development#package-restaurant-cafe",
+  },
+  {
+    title: "Clinics & professionals",
+    image: "/images/art-directed/clinic-practice.webp",
+    alt: "A calm independent healthcare practice room with consultation seating and examination equipment.",
+    detail: "Service information and contact or appointment routes, scoped to fit.",
+    price: "Scoped and quoted on request",
+    href: "/services/website-design-and-development#specialist-builds-title",
+  },
+];
+
+const conceptCards = [
+  {
+    title: "Guest-stay information",
+    category: "Accommodation concept",
+    image: "/images/art-directed/guest-house.webp",
+    alt: "An art-directed guest-room visual for an illustrative accommodation website concept.",
+  },
+  {
+    title: "Menu and enquiries",
+    category: "Restaurant concept",
+    image: "/images/art-directed/restaurant.webp",
+    alt: "An art-directed restaurant-dining visual for an illustrative website concept.",
+  },
+  {
+    title: "Product catalogue",
+    category: "Online-shop concept",
+    image: "/images/art-directed/online-shop.webp",
+    alt: "A homeware catalogue shown on a tablet for an illustrative online-shop concept.",
+  },
+  {
+    title: "Practice information",
+    category: "Professional-services concept",
+    image: "/images/art-directed/clinic-practice.webp",
+    alt: "A calm consultation room for an illustrative professional-practice website concept.",
   },
 ];
 ---
 
-<BaseLayout
-  title={site.name}
-  description={description}
-  canonicalPath="/"
->
-  <section class="hero">
-    <div class="container hero__grid">
-      <div class="hero__copy">
-        <p class="hero__intro">Websites and digital support · Proudly South African</p>
-        <h1 class="hero__title">
-          Choose the right next step for your business.
-        </h1>
-        <p class="hero__lede">
-          Start with a one-page website for {formatZar(websiteBuildPackages[0].priceZar)} once-off,
-          or compare clear packages for five-page business sites, restaurants,
-          guest houses, bookings and small shops. Need help choosing? Our
-          six-category digital audit is free and reviewed by a person.
+<BaseLayout title={site.name} description={description} canonicalPath="/">
+  <section class="home-hero" aria-labelledby="home-title">
+    <div class="container home-hero__grid">
+      <div class="home-hero__copy">
+        <p class="home-hero__eyebrow">Digital intelligence for small businesses</p>
+        <h1 id="home-title"><span>Intelligence.</span><span>Visibility.</span><em>Growth.</em></h1>
+        <p class="home-hero__sub">Smarter digital foundations for a stronger business.</p>
+        <p class="home-hero__lede">
+          Website builds, digital support and human-reviewed online audits for South African small businesses.
         </p>
-
-        <div class="hero__actions">
-          <a class="btn btn--primary" href="#website-options">
-            Compare website packages
-            <svg class="btn__arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"></path></svg>
-          </a>
-          <a class="btn btn--secondary" href="/digital-audit#request">Start my free audit</a>
+        <div class="home-hero__actions">
+          <a class="btn btn--primary" href="/digital-audit#request">Request your free business audit <span aria-hidden="true">→</span></a>
+          <a class="btn btn--secondary" href="#products">Explore products and plans <span aria-hidden="true">↘</span></a>
         </div>
-
-        <ul class="hero__facts">
-          <li>One-page starter: R1,500 once-off</li>
-          <li>Clear scopes for different business types</li>
-          <li>Written quote before you commit</li>
-        </ul>
+        <div class="home-hero__proof" aria-label="Straight Up Digital at a glance">
+          <span>Fixed-scope website packages from {zar(starterPrice)}</span>
+          <span>Human-reviewed business audits</span>
+          <span>PROUDLY SOUTH AFRICAN</span>
+        </div>
       </div>
-
-      <div class="hero__visual">
-        <Core uid="hero" />
-        <p class="hero__visual-caption">
-          <strong>The Digital Intelligence Core.</strong> It opens into an example
-          reading when you reach the audit section. Example data only — never a
-          client.
-        </p>
-      </div>
+      <figure class="home-hero__visual">
+        <img class="home-hero__globe" src="/images/art-directed/africa-network-hero.webp" width="2816" height="1584" alt="Luminous globe with Africa at its centre, illuminated network connections and lime orbital arcs against a black background." fetchpriority="high" decoding="async" />
+        <div class="hero-laptop" aria-hidden="true">
+          <div class="hero-laptop__screen">
+            <div class="hero-laptop__brand"><img src="/brand/symbol.svg" width="34" height="34" alt="" /><span>Straight Up Digital</span></div>
+            <div class="hero-laptop__screen-copy"><strong>Intelligence.</strong><span>Visibility.</span><em>Growth.</em></div>
+            <div class="hero-laptop__screen-line"><i></i><i></i><i></i></div>
+          </div>
+          <div class="hero-laptop__base"></div>
+        </div>
+        <figcaption class="home-hero__art-note">Original illustrative brand artwork</figcaption>
+      </figure>
     </div>
   </section>
 
-  <section class="section ivory" id="website-options" aria-labelledby="website-options-title">
+  <section class="section home-products" id="products" aria-labelledby="products-title">
     <div class="container">
-      <div class="section-head">
+      <div class="home-section-head">
         <div>
-          <p class="kicker"><span>01</span> Website packages</p>
-          <h2 class="h2" id="website-options-title" style="margin-top: 14px; max-width: 16ch;">
-            Start with the size and features you actually need.
-          </h2>
+          <p class="kicker">Products and plans</p>
+          <h2 id="products-title">Clear options for your next digital step.</h2>
         </div>
-        <p class="body">
-          Each package has a fixed once-off price for the listed scope. Standalone
-          builds are paid 50% to start and 50% at launch, after you have seen a
-          preview. Discounted annual bundles are paid in full and include the
-          first hosting year; annual hosting renews after that year.
-        </p>
+        <p>Compare fixed-price builds, discounted bundles, business email and ongoing support. Each card opens the exact package or plan details.</p>
       </div>
-
-      <div class="package-grid package-grid--retainers">
-        {websiteBuildPackages.map((websitePackage) => (
-          <article class:list={["package-slot", "package-slot--retainer", "hosting-card", websitePackage.slug === "five-page-business" && "hosting-card--featured"]}>
-            {websitePackage.slug === "five-page-business" && <span class="package-badge">Popular choice</span>}
-            <p class="pricing-label">{websitePackage.label}</p>
-            <h3>{websitePackage.title}</h3>
-            <p class="package-slot__price">{websitePackage.priceIsFrom ? "From " : ""}{formatZar(websitePackage.priceZar)}<span> once-off</span></p>
-            <p class="hosting-card__best-for"><strong>Standalone payment:</strong> 50% to start and 50% at launch after preview.</p>
-            <p class="hosting-card__best-for"><strong>{websitePackage.pageCount}.</strong> {websitePackage.bestFor}</p>
-            <p>{websitePackage.summary}</p>
-            <div class="package-actions">
-              <a class="btn btn--primary btn--on-ivory" href={`/services/website-design-and-development#package-${websitePackage.slug}`}>See full scope</a>
-              <a class="link-arrow" href={websitePackage.slug === "one-page-starter" ? "/bundles#bundle-packages" : `/bundles#bundle-build-${websitePackage.slug}`}>See website + hosting bundle</a>
-            </div>
-          </article>
+      <div class="home-product-grid">
+        {homeProductCards.map((product) => (
+          <a class="home-product-card" href={product.href}>
+            <span class="home-product-card__eyebrow"><span>{product.number}</span> / {product.category}</span>
+            <strong class="home-product-card__title">{product.title}</strong>
+            <span class="home-product-card__price"><strong>{product.price}</strong><small>{product.cadence}</small></span>
+            <span class="home-product-card__description">{product.description}</span>
+            <span class="home-product-card__note">{product.note}</span>
+            <span class="home-product-card__action">{product.action}<span aria-hidden="true">↗</span></span>
+          </a>
         ))}
       </div>
-      <p class="pricing-guardrail" style="margin-top: 24px;">
-        Hosting starts from {formatZar(websiteOffer.hostingMonthlyZar)}/month. Compare
-        <a class="text-link" href="/pricing#hosting-packages">hosting plans</a>,
-        <a class="text-link" href="/bundles">website bundles</a>, or request a
-        <a class="text-link" href="/digital-audit#request">free business audit</a>.
-        The listed build prices are fixed for their stated scopes. A written
-        quote confirms the selected package and any separate costs. Online
-        checkout is not active.
-      </p>
+      <p class="home-products__disclaimer">Buy now opens a no-charge order enquiry. Online checkout is not active, and no payment is taken here.</p>
     </div>
   </section>
 
-  <section class="section" aria-labelledby="outcomes-title">
+  <section class="section home-solutions" id="website-packages" aria-labelledby="solutions-title">
     <div class="container">
-      <div class="section-head">
+      <div class="home-section-head">
         <div>
-          <p class="kicker"><span>02</span> What you get</p>
-          <h2 class="h2" id="outcomes-title" style="margin-top: 14px; max-width: 16ch;">
-            A clear read, then a plan you can act on.
-          </h2>
+          <p class="kicker"><span>01</span> Website solutions</p>
+          <h2 id="solutions-title">Choose a starting point built around your business.</h2>
         </div>
-        <p class="lede">
-          Most businesses do not need another dashboard. They need to know what
-          is broken, what is working and what to do next.
-        </p>
+        <p>Explore the options that fit your work. Each package links to its exact scope; specialist features are discussed and quoted before work begins.</p>
       </div>
-
-      <div class="outcomes">
-        {
-          outcomes.map((outcome) => (
-            <article class="outcome">
-              <span class="outcome__index">{outcome.index}</span>
-              <h3 class="h3">{outcome.title}</h3>
-              <p>{outcome.body}</p>
-            </article>
-          ))
-        }
+      <div class="home-solution-grid">
+        {solutionTiles.map((tile, index) => (
+          <a class="home-solution-tile" href={tile.href}>
+            <img src={tile.image} width="1080" height="720" alt={tile.alt} loading="lazy" decoding="async" />
+            <span class="home-solution-tile__shade" aria-hidden="true"></span>
+            <span class="home-solution-tile__content">
+              <span class="home-solution-tile__number">0{index + 1} / BUILD OPTIONS</span>
+              <strong>{tile.title}</strong>
+              <span class="home-solution-tile__detail">{tile.detail}</span>
+              <span class="home-solution-tile__price">{tile.price}</span>
+              <span class="home-solution-tile__link">Explore option <span aria-hidden="true">↗</span></span>
+            </span>
+          </a>
+        ))}
+      </div>
+      <div class="home-package-rail" id="hosting-and-bundles">
+        <div class="home-package-rail__copy">
+          <strong>Clear package, clear next step.</strong>
+          <span>Standalone builds are 50% to start and 50% at launch after preview. Discounted annual bundles are paid upfront and include the first hosting year.</span>
+        </div>
+        <a href="/services/website-design-and-development#website-packages">Compare all six website builds <span aria-hidden="true">↗</span></a>
+        <a href="/bundles#bundle-packages">View website + hosting bundles <span aria-hidden="true">↗</span></a>
+        <a href="/pricing#hosting-packages">Compare hosting plans <span aria-hidden="true">↗</span></a>
       </div>
     </div>
   </section>
 
-  <section class="section" aria-labelledby="steps-title">
+  <section class="section home-auditor-section" aria-labelledby="business-auditor-title">
     <div class="container">
-      <div class="steps-split">
-        <div class="steps-split__aside">
-          <p class="kicker"><span>03</span> How it works</p>
-          <h2 class="h2" id="steps-title" style="margin-top: 14px; max-width: 12ch;">
-            Six steps, no mystery.
-          </h2>
-          <p class="body" style="margin-top: 18px;">
-            You always know what is happening, who does it and what it costs
-            before it happens.
-          </p>
-          <figure class="steps-split__illustration">
-            <img
-              src="/illustrations/local-business-digital.svg"
-              width="760"
-              height="460"
-              alt="Illustration of a local shop connected to a digital business profile and customer enquiries"
-              loading="lazy"
-            />
-          </figure>
-          <p style="margin-top: 24px;">
-            <a class="link-arrow" href="/how-it-works">
-              See the full process
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"></path></svg>
-            </a>
-          </p>
+      <div class="home-auditor-band">
+        <div class="home-auditor-preview" aria-label="Illustrative report layout only; not a live audit or customer result">
+          <div class="home-auditor-preview__top">
+            <span class="home-auditor-preview__brand"><img src="/brand/symbol.svg" width="24" height="24" alt="" /> Business Auditor</span>
+            <span class="home-auditor-preview__badge">Illustrative only</span>
+          </div>
+          <div class="home-auditor-preview__heading"><span>EXAMPLE REPORT LAYOUT</span><strong>Digital presence review</strong><small>No live business data shown</small></div>
+          <div class="home-auditor-preview__rows" aria-hidden="true">
+            <div><span>Website information</span><i>Evidence section</i></div>
+            <div><span>Business details</span><i>Evidence section</i></div>
+            <div><span>Contact routes</span><i>Evidence section</i></div>
+            <div><span>Public visibility</span><i>Evidence section</i></div>
+          </div>
+          <div class="home-auditor-preview__foot">A person reviews what can be verified and identifies what remains uncertain.</div>
         </div>
-
-        <ol class="steps-rail">
-          {
-            steps.map((step) => (
-              <li class="steps-rail__item">
-                <span class="steps-rail__num">{step.number}</span>
-                <div>
-                  <h3>{step.title}</h3>
-                  <p>{step.short}</p>
-                </div>
-              </li>
-            ))
-          }
-        </ol>
-      </div>
-    </div>
-  </section>
-
-  <section class="section" id="what-we-check" aria-labelledby="audit-title">
-    <div class="container">
-      <div class="section-head">
-        <div>
-          <p class="kicker"><span>04</span> What the audit checks</p>
-          <h2 class="h2" id="audit-title" style="margin-top: 14px; max-width: 16ch;">
-            Six categories. One honest score.
-          </h2>
-        </div>
-        <p class="lede">
-          A category is only scored when there is enough public evidence. What
-          cannot be verified is named, not guessed.
-        </p>
-      </div>
-
-      <div class="audit-core">
-        <div class="audit-core__visual">
-          <Core
-            uid="audit"
-            openOnView
-            label={`Illustration of the Digital Intelligence Core, open, showing an example audit score of ${exampleScore} out of 100 with ${exampleCoverage.verified} of ${exampleCoverage.total} categories verified.`}
-          />
-          <p class="audit-core__caption">
-            Example reading. The six markers around the score show which
-            categories were verified.
-          </p>
-          <div class="score-summary">
-            <span><strong>{exampleScore}</strong> / 100 example score</span>
-            <span><strong>{exampleCoverage.verified} of {exampleCoverage.total}</strong> categories verified</span>
-            <span><strong>{exampleCoverage.confidence}</strong> confidence</span>
+        <div class="home-auditor-copy">
+          <p class="kicker"><span>02</span> Business Auditor</p>
+          <h2 id="business-auditor-title">See your online presence with fresh eyes.</h2>
+          <p>Request a free, six-category business presence audit. A person reviews publicly visible information and shares evidence, confidence notes and practical next steps in a customer-ready report.</p>
+          <p class="home-auditor-copy__truth">This is a request-and-human-review service. The website does not run an instant public audit, and no ranking, traffic or sales outcome is promised.</p>
+          <div class="home-auditor__actions">
+            <a class="btn btn--primary" href="/digital-audit#request">Request a free audit <span aria-hidden="true">→</span></a>
+            <a class="text-link" href="/digital-audit#what-we-check">See what the review covers ↗</a>
           </div>
         </div>
-
-        <ol class="category-list">
-          {
-            categories.map((category) => (
-              <li class:list={["category", category.example === null && "category--unverified"]}>
-                <div class="category__head">
-                  <h3 class="category__name">{category.name}</h3>
-                  <span class="category__state">
-                    {category.example === null ? "Not verified" : "Assessed"}
-                  </span>
-                </div>
-                <p class="category__note">{category.question}</p>
-                {category.example === null && category.exampleNote && (
-                  <p class="category__note">{category.exampleNote}</p>
-                )}
-              </li>
-            ))
-          }
-        </ol>
+        <ul class="home-auditor-points" aria-label="What the audit helps you do">
+          <li><span aria-hidden="true">⌕</span><span><strong>Find gaps worth checking</strong><small>Evidence first, not guesswork.</small></span></li>
+          <li><span aria-hidden="true">↗</span><span><strong>Prioritise practical next steps</strong><small>Clear recommendations in plain English.</small></span></li>
+          <li><span aria-hidden="true">◎</span><span><strong>Talk it through with a person</strong><small>A human-reviewed report and walkthrough.</small></span></li>
+        </ul>
       </div>
-
-      <p style="margin-top: 32px;">
-        <a class="link-arrow" href="/digital-audit#what-we-check">
-          See exactly what each category checks
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"></path></svg>
-        </a>
-      </p>
+      <p class="home-auditor-disclaimer">The report graphic above is illustrative only. It contains no live customer data, scores or audit findings.</p>
     </div>
   </section>
 
-  <section class="section" aria-labelledby="services-title">
-    <div class="container">
-      <div class="section-head">
-        <div>
-          <p class="kicker"><span>05</span> Services</p>
-          <h2 class="h2" id="services-title" style="margin-top: 14px; max-width: 14ch;">
-            Fix what the audit finds.
-          </h2>
-        </div>
-        <p class="lede">
-          Start with the audit. Then choose only the work that moves the business
-          forward. Every service carries an honest status.
-        </p>
-      </div>
-
-      <div class="service-list">
-        {
-          services.map((service) => (
-            <a class="service-list__row" href={`/services#${service.slug}`}>
-              <span class="service-list__name">{service.title}</span>
-              <span class="service-list__desc">{service.summary}</span>
-              <span class="service-list__meta">
-                <span class:list={["status", `status--${service.status}`]}>
-                  {serviceStatusMeta[service.status].label}
-                </span>
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"></path></svg>
-              </span>
-            </a>
-          ))
-        }
+  <section class="home-trust-strip" aria-label="How Straight Up Digital works">
+    <div class="container home-trust-strip__inner">
+      <div class="home-trust-strip__intro"><p class="kicker"><span>03</span> Straight answers</p><h2>Built on clear scope and honest advice.</h2></div>
+      <div class="home-trust-item"><span class="home-trust-item__mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4h6v3H9zM9 14l2 2 4-4"/></svg></span><strong>Published package scope</strong><p>See what the stated price includes before you enquire.</p></div>
+      <div class="home-trust-item"><span class="home-trust-item__mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.2-4.2M9 11l1.6 1.6L13.5 9.5"/></svg></span><strong>Human-reviewed audits</strong><p>Findings distinguish evidence from what could not be verified.</p></div>
+      <div class="home-trust-item"><span class="home-trust-item__mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h8l4 4v14H7z"/><path d="M15 3v4h4M10 12h6M10 16h4"/></svg></span><strong>Written quote first</strong><p>Paid work starts only after the scope is agreed in writing.</p></div>
+      <div class="home-trust-item">
+        <span class="home-trust-item__mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.3 2.4 3.4 5.4 3.4 9S14.3 18.6 12 21M12 3c-2.3 2.4-3.4 5.4-3.4 9s1.1 6.6 3.4 9"/></svg>
+        </span>
+        <strong>PROUDLY SOUTH AFRICAN</strong>
+        <p>Online support for businesses across South Africa.</p>
       </div>
     </div>
   </section>
 
-  <section class="section ivory" aria-labelledby="hosting-title">
+  <section class="section home-concepts" id="examples" aria-labelledby="concepts-title">
     <div class="container">
-      <div class="section-head">
+      <div class="home-section-head">
         <div>
-          <p class="kicker"><span>06</span> Hosting &amp; domains</p>
-          <h2 class="h2" id="hosting-title" style="margin-top: 14px; max-width: 15ch;">
-            Keep your website and its essentials together.
-          </h2>
+          <p class="kicker"><span>04</span> Illustrative directions</p>
+          <h2 id="concepts-title">Examples of what a clear business website can organise.</h2>
         </div>
-        <p class="lede">
-          Explore three hosting levels for your business, with domain
-          registration available as a separate annual add-on.
-        </p>
+        <p>These are demonstration directions, not client projects or case studies. The original generated imagery is illustrative; no customer work or business results are represented.</p>
       </div>
-
-      <div class="package-grid package-grid--retainers">
-        {hostingPlans.map((plan) => (
-          <article class:list={["package-slot", "package-slot--retainer", "hosting-card", plan.featured && "hosting-card--featured"]}>
-            {plan.featured && <span class="package-badge">Most popular</span>}
-            <img class="package-icon" src="/brand/symbol.svg" alt="" width="42" height="34" loading="lazy" />
-            <p class="pricing-label">Hosting plan</p>
-            <h3>{plan.name}</h3>
-            <p class="hosting-card__headline">{plan.headline}</p>
-            <p class="package-slot__price">{formatZar(plan.priceMonthlyZar)}<span> / month</span></p>
-            <p class="hosting-card__annual">{formatZar(plan.priceAnnualZar)} / year · <strong>2 months free</strong></p>
-            <ul class="package-includes">
-              {plan.whatYouGet.slice(0, 3).map((item) => <li>{item}</li>)}
-            </ul>
-            <a class="link-arrow" href={`/contact?plan=${plan.slug}&billing=monthly#enquiry`}>Request {plan.name}</a>
+      <div class="home-concept-grid">
+        {conceptCards.map((card) => (
+          <article class="home-concept-card">
+            <div class="home-concept-card__preview">
+              <div class="home-concept-card__browser" aria-hidden="true"><i></i><i></i><i></i><span>Illustrative concept</span></div>
+              <img src={card.image} width="1080" height="720" alt={card.alt} loading="lazy" decoding="async" />
+              <span class="home-concept-card__label">Demonstration</span>
+            </div>
+            <div class="home-concept-card__copy"><span>{card.category}</span><h3>{card.title}</h3><p>Example content structure only. No customer work or performance result is represented.</p></div>
           </article>
         ))}
       </div>
-
-      <p class="pricing-guardrail" style="margin-top: 24px;">
-        <strong>Domain included:</strong> Each hosting plan includes the domain stated in its package. Extra extensions start from {formatZar(domainOffer.additionalExtensionsFromZar)} {domainOffer.billing}. {domainOffer.note} <a class="text-link" href="/contact?plan=domain#enquiry">Ask about an extra domain</a>.
-      </p>
-      <p class="pricing-guardrail">{hostingBillingNotice}</p>
-      <p style="margin-top: 28px;">
-        <a class="btn btn--primary btn--on-ivory" href="/pricing#hosting-packages">
-          See hosting and domain pricing
-          <svg class="btn__arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"></path></svg>
-        </a>
-      </p>
+      <p class="home-inline-note">Browse the fixed-scope builds and specialist website options <a href="/services/website-design-and-development#website-packages">on the website packages page</a>.</p>
     </div>
   </section>
 
-  <section class="section trust" aria-labelledby="trust-title">
-    <div class="container">
-      <div class="trust__head">
-        <div>
-          <p class="kicker"><span>07</span> Straight answers</p>
-          <h2 class="h2" id="trust-title" style="margin-top: 14px;">
-            What we will not claim.
-          </h2>
-        </div>
-        <p class="body">
-          Trust is easier to build when the limits are on the table. These four
-          promises are the ones we can keep every time.
-        </p>
-      </div>
-
-      <div class="trust__grid">
-        {
-          trustPoints.map((point) => (
-            <article class="trust__item">
-              <h3>{point.title}</h3>
-              <p>{point.body}</p>
-            </article>
-          ))
-        }
-      </div>
-    </div>
-  </section>
-
-  <CtaBand
-    title="Start with a clear read of where you stand."
-    body={`Request your free digital audit. A person reviews the evidence, then shares a plain-language report showing what is strong, what is missing and what to fix first. Website hosting starts at R${websiteOffer.hostingMonthlyZar}/month.`}
-  />
+  <div class="home-cta-shell">
+    <CtaBand
+      title="Ready to take a clearer next step?"
+      body="Tell us what your business needs. We will review your enquiry, explain a suitable option and confirm the scope and price in writing before any paid work begins."
+      primaryLabel="Request your free business audit"
+      primaryHref="/digital-audit#request"
+      secondaryLabel="View website packages"
+      secondaryHref="/services/website-design-and-development#website-packages"
+      caption="The audit is free and reviewed by a person. Website work is agreed and quoted separately."
+    />
+  </div>
 </BaseLayout>

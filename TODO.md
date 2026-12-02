@@ -8,16 +8,18 @@
 - [x] Website intake has server-side service validation, PII-minimal logs and synthetic email/storage tests.
 - [x] New website D1 enquiry payloads are written to the encrypted PII vault with legacy plaintext columns blank; Firestore enquiry and report payloads are encrypted in the storage adapter.
 - [x] Production D1 schema migrations `0001`–`0009` are applied; independent production PII keyrings are installed on the website and CRM Workers.
-- [x] PR #2 is open from `launch-cleanup` to `main`. Current edits must still be tested, committed, pushed, reviewed, merged and deployed before they are live.
+- [x] CRM API PII is encrypted for the implemented user, contact, activity, enquiry, and finance workflows; sensitive identity columns are not returned directly. Website enquiries can be converted to contacts with encrypted activity history.
+- [x] The CRM Worker is deployed at `crm.straightupdigital.co.za` with a production fail-closed API gate (`CRM_PII_RELEASE_READY=false`). Health is 200; setup reports no owner account and no setup secret; workflow APIs return 503.
+- [x] Current local checks passed: `npm.cmd test` (173/173), `npm.cmd run check:worker`, and `npm.cmd run check` (0 errors; 0 hints). CRM and website Worker test-environment dry runs also passed. These checks cover local code only.
+- [x] Local-only CRM updates add 100-contact cursor pagination with load-more and paginated owner assignment, all-page billing selectors, manual renewal follow-up flags, escaped print/save-as-PDF invoices (not tax invoices), and role-scoped dashboard pipeline/fee aggregates. The production Worker has not been redeployed with these updates.
+- [ ] PR #2 is open from `launch-cleanup` to `main`. The worktree contains uncommitted and unpushed changes; review, commit, push, PR review, and merge remain separate release steps. The production website D1 binding is active, but no production synthetic enquiry has been run.
 
 ## Must remain blocked before CRM customer use
 
-- [ ] Complete PII protection across user identities, contacts/notes, activities, finance, assignment reasons, commission, audit and report paths, including all reads and exports.
-- [ ] Keep the new production CRM API gate at `CRM_PII_RELEASE_READY=false`. It is on the branch but has not been deployed. Do not set it to true until the full PII inventory and synthetic tests pass.
-- [ ] Add and pass synthetic tests for ciphertext-at-rest, authorized decrypt, role scoping, missing/corrupt keys, and PII-free errors/logs. The last full test run predates the current gate/copy changes and must be repeated before merge.
-- [ ] Run authenticated production smoke tests with synthetic records only after the safe release is deployed. Do not inspect customer row values.
-- [ ] Configure the one-time owner setup secret and create the owner account only after the preceding gates pass. The owner must enter their own name, work email and password through HTTPS; do not send passwords in chat.
-- [ ] Do not invite representatives or import the historical CRM until the owner flow, permissions, commission agreement checks, backup/restore and retention controls are verified.
+- [ ] Keep `CRM_PII_RELEASE_READY=false`. Remaining CRM routes for reports/import/exports are intentionally unavailable; exercise all implemented flows against the approved synthetic D1 and verify key rotation, full-page failure, role scoping, and PII-free errors/logs before any release decision.
+- [ ] Keep the website-to-CRM production D1 binding off until the cross-border privacy and retention review is approved and the synthetic intake-to-owner-to-representative flow is validated.
+- [ ] Configure the one-time owner setup secret only after the preceding gates pass. The owner enters their own name, work email, and password through HTTPS; never send or store credentials in chat.
+- [ ] Do not invite representatives until each person has a verified signed commission agreement and the owner workflow can record and enforce its terms. Do not import historical CRM data until a separate migration/retention procedure is approved.
 
 ## Historical data and backups: no-import/no-delete hold
 

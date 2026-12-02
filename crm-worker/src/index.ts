@@ -1,6 +1,17 @@
 import { financeApi } from "./finance.ts";
 import { enquiryApi } from "./enquiries.ts";
+import { commissionAgreementApi } from "./agreements.ts";
+import { migrationApi } from "./migration.ts";
 import { decryptPii } from "./pii.ts";
+import {
+  lookupIdentityCandidates,
+  lookupHashStatements,
+  lookupToken,
+  encryptVaultPayload,
+  decryptVaultPayload,
+  vaultContext,
+  vaultUpsertStatement,
+} from "./vault.ts";
 import type { PiiCryptoEnv } from "./pii.ts";
 const TENANT = "straight-up-digital";
 const SESSION_SECONDS = 8 * 60 * 60;
@@ -8,12 +19,27 @@ const PASSWORD_ITERATIONS = 310_000; // Legacy PBKDF2 column value; new credenti
 const COOKIE = "__Host-sud-crm";
 const PASSWORD_SCHEME = "scrypt_v1";
 const MAX_RUNTIME_PBKDF2_ITERATIONS = 100_000;
+const CONTACT_PAGE_SIZE = 100;
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" };
 
 type Role = "owner" | "admin" | "consultant";
 type User = { id: string; email: string; full_name: string; role: Role; active: number; commission_agreement_id: string };
 type Env = { CRM_DB: D1Database; ASSETS: Fetcher; APP_ENV: string; CRM_OWNER_SETUP_SECRET?: string; CRM_PII_RELEASE_READY?: string } & PiiCryptoEnv;
 type Session = { user: User; csrf: string; tokenHash: string };
+type UserPii = { email: string; fullName: string };
+type ContactPii = {
+  businessName: string;
+  firstName: string;
+  surname: string;
+  email: string;
+  phone: string;
+  location: string;
+  town: string;
+  websiteUrl: string;
+  sector: string;
+  notes: string;
+};
+type ActivityPii = { summary: string; outcome: string };
 
 function reply(data: unknown, status = 200): Response {
   return new Response(JSON.stringify(data), { status, headers: JSON_HEADERS });
@@ -60,6 +86,39 @@ function cookie(value: string, maxAge: number): string { return `${COOKIE}=${val
 function sameOrigin(request: Request): boolean { const origin = request.headers.get("Origin"); if (!origin) return false; try { const a = new URL(origin), b = new URL(request.url); return a.origin === b.origin && (b.protocol === "https:" || b.hostname === "localhost" || b.hostname === "127.0.0.1"); } catch { return false; } }
 function validPassword(p: unknown): p is string { return typeof p === "string" && p.length >= 14 && p.length <= 256 && /[A-Za-z]/u.test(p) && /\d/u.test(p); }
 function validEmail(value: unknown): value is string { return typeof value === "string" && value.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(value); }
+function validUserPii(value: unknown): value is UserPii {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const payload = value as Record<string, unknown>;
+  return typeof payload.email === "string" && validEmail(payload.email)
+    && typeof payload.fullName === "string" && payload.fullName.length > 0 && payload.fullName.length <= 120;
+}
+function validContactPii(value: unknown): value is ContactPii {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const payload = value as Record<string, unknown>;
+  return ["businessName", "firstName", "surname", "email", "phone", "location", "town", "websiteUrl", "sector", "notes"]
+    .every((key) => typeof payload[key] === "string");
+}
+function validActivityPii(value: unknown): value is ActivityPii {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const payload = value as Record<string, unknown>;
+  return typeof payload.summary === "string" && typeof payload.outcome === "string";
+}
+function identityTokens(candidates: Awaited<ReturnType<typeof lookupIdentityCandidates>>): string[] {
+  return candidates.map(lookupToken);
+}
+function activeIdentityToken(env: Env, candidates: Awaited<ReturnType<typeof lookupIdentityCandidates>>): string {
+  const candidate = candidates.find((item) => item.keyId === env.CRM_PII_ACTIVE_LOOKUP_KEY_ID);
+  if (!candidate) throw new Error("Active identity lookup key is unavailable");
+  return lookupToken(candidate);
+}
+async function loadContactPii(db: D1Database, env: Env, contactId: string): Promise<ContactPii> {
+  const row = await db.prepare(`SELECT ciphertext FROM crm_pii_vault
+    WHERE tenant_id=? AND entity_type='contact' AND entity_id=?`).bind(TENANT, contactId).first<{ ciphertext: string }>();
+  if (typeof row?.ciphertext !== "string") throw new Error("Contact PII vault record is missing");
+  const value = await decryptVaultPayload<unknown>(env, vaultContext(TENANT, "contact", contactId), row.ciphertext);
+  if (!validContactPii(value)) throw new Error("Contact PII payload is invalid");
+  return value;
+}
 async function setupStatus(env: Env): Promise<Response> {
   const existing = await env.CRM_DB.prepare("SELECT id FROM crm_users WHERE tenant_id=? LIMIT 1").bind(TENANT).first<{ id: string }>();
   return reply({ complete: Boolean(existing), configured: (env.CRM_OWNER_SETUP_SECRET?.length || 0) >= 32 });
@@ -78,6 +137,11 @@ async function completeOwnerSetup(request: Request, env: Env): Promise<Response>
   const salt = hex(crypto.getRandomValues(new Uint8Array(16)));
   const passwordHash = await deriveScrypt(body.password, salt);
   const userId = crypto.randomUUID(), now = new Date().toISOString();
+  const context = vaultContext(TENANT, "user", userId);
+  const userPii = await encryptVaultPayload(env, context, { email, fullName });
+  const emailCandidates = await lookupIdentityCandidates(env, TENANT, "email", email);
+  const emailToken = activeIdentityToken(env, emailCandidates);
+  const userGuard = { sql: "EXISTS (SELECT 1 FROM crm_users WHERE tenant_id=? AND id=?)", bindings: [TENANT, userId] };
   let inserted: D1Result[];
   try {
     inserted = await env.CRM_DB.batch([
@@ -85,7 +149,9 @@ async function completeOwnerSetup(request: Request, env: Env): Promise<Response>
         (tenant_id,id,email,full_name,role,password_salt,password_hash,password_iterations,password_scheme,active,must_change_password,created_at,updated_at,email_normalized,commission_agreement_id,created_by_user_id)
         SELECT ?,?,?,?,'owner',?,?,?, ?,1,0,?,?,?,'',''
         WHERE NOT EXISTS (SELECT 1 FROM crm_users WHERE tenant_id=?)`)
-        .bind(TENANT, userId, email, fullName, salt, passwordHash, PASSWORD_ITERATIONS, PASSWORD_SCHEME, now, now, email, TENANT),
+        .bind(TENANT, userId, emailToken, emailToken, salt, passwordHash, PASSWORD_ITERATIONS, PASSWORD_SCHEME, now, now, emailToken, TENANT),
+      vaultUpsertStatement(env.CRM_DB, context, userPii, now, userGuard),
+      ...lookupHashStatements(env.CRM_DB, context, "email", emailCandidates, now, userGuard),
       env.CRM_DB.prepare(`INSERT INTO crm_audit_events (tenant_id,id,actor_user_id,action,entity_type,entity_id,created_at,metadata_json)
         SELECT ?,?,?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM crm_users WHERE tenant_id=? AND id=?)`)
         .bind(TENANT, crypto.randomUUID(), userId, "owner.bootstrap", "user", userId, now, JSON.stringify({ method: "setup-secret" }), TENANT, userId),
@@ -95,7 +161,7 @@ async function completeOwnerSetup(request: Request, env: Env): Promise<Response>
     throw e;
   }
   if (inserted[0]?.meta?.changes !== 1) return err(409, "Owner setup is already complete");
-  if (inserted[1]?.meta?.changes !== 1) return err(500, "Owner setup could not be recorded");
+  if (inserted.some((result, index) => index > 0 && result?.meta?.changes !== 1)) return err(500, "Owner setup could not be recorded");
   return reply({ ok: true }, 201);
 }
 async function inviteConsultant(request: Request, session: Session, env: Env): Promise<Response> {
@@ -109,11 +175,17 @@ async function inviteConsultant(request: Request, session: Session, env: Env): P
   const token = b64(crypto.getRandomValues(new Uint8Array(32))), tokenHash = await digest(token);
   const expiresAt = Math.floor(Date.now() / 1000) + 48 * 60 * 60;
   const salt = hex(crypto.getRandomValues(new Uint8Array(16))), placeholderHash = hex(crypto.getRandomValues(new Uint8Array(32)));
+  const context = vaultContext(TENANT, "user", userId);
+  const userPii = await encryptVaultPayload(env, context, { email, fullName });
+  const emailCandidates = await lookupIdentityCandidates(env, TENANT, "email", email);
+  const emailToken = activeIdentityToken(env, emailCandidates);
   const statements = [
     env.CRM_DB.prepare(`INSERT INTO crm_users (tenant_id,id,email,full_name,role,password_salt,password_hash,password_iterations,password_scheme,active,must_change_password,created_at,updated_at,email_normalized,commission_agreement_id,created_by_user_id)
-      VALUES(?,?,?,?,'consultant',?,?,?, 'scrypt_v1',0,1,?,?,?,'',?)`).bind(TENANT, userId, email, fullName, salt, placeholderHash, PASSWORD_ITERATIONS, now, now, email, session.user.id),
+      VALUES(?,?,?,?,'consultant',?,?,?, 'scrypt_v1',0,1,?,?,?,'',?)`).bind(TENANT, userId, emailToken, emailToken, salt, placeholderHash, PASSWORD_ITERATIONS, now, now, emailToken, session.user.id),
     env.CRM_DB.prepare("INSERT INTO crm_password_setup_tokens (tenant_id,token_hash,user_id,purpose,created_by_user_id,created_at,expires_at) VALUES(?,?,?,'invite',?,?,?)")
       .bind(TENANT, tokenHash, userId, session.user.id, now, expiresAt),
+    vaultUpsertStatement(env.CRM_DB, context, userPii, now),
+    ...lookupHashStatements(env.CRM_DB, context, "email", emailCandidates, now),
     env.CRM_DB.prepare("INSERT INTO crm_audit_events (tenant_id,id,actor_user_id,action,entity_type,entity_id,created_at,metadata_json) VALUES(?,?,?,'user.invite.created','user',?,?,?)")
       .bind(TENANT, crypto.randomUUID(), session.user.id, userId, now, JSON.stringify({ role: "consultant" })),
   ];
@@ -123,7 +195,8 @@ async function inviteConsultant(request: Request, session: Session, env: Env): P
     if (e instanceof Error && /UNIQUE constraint failed/iu.test(e.message)) return err(409, "An account already exists for this email");
     throw e;
   }
-  if (results[0]?.meta?.changes !== 1 || results[1]?.meta?.changes !== 1) return err(409, "The invitation could not be created");
+  if (results[0]?.meta?.changes !== 1 || results[1]?.meta?.changes !== 1
+      || results.some((result, index) => (index === 0 || index === 1) ? false : result?.meta?.changes !== 1)) return err(409, "The invitation could not be created");
   const setupUrl = new URL("/password-setup.html", request.url);
   setupUrl.hash = `token=${encodeURIComponent(token)}`;
   return reply({ ok: true, userId, setupUrl: setupUrl.toString(), expiresAt }, 201);
@@ -184,15 +257,20 @@ async function audit(db: D1Database, actor: string, action: string, entityType: 
   await db.prepare("INSERT INTO crm_audit_events (tenant_id,id,actor_user_id,action,entity_type,entity_id,created_at,metadata_json) VALUES(?,?,?,?,?,?,?,?)")
     .bind(TENANT, crypto.randomUUID(), actor, action, entityType, entityId, new Date().toISOString(), JSON.stringify(metadata)).run();
 }
-async function loadSession(request: Request, db: D1Database): Promise<Session | null> {
+async function loadSession(request: Request, env: Env): Promise<Session | null> {
+  const db = env.CRM_DB;
   const raw = request.headers.get("Cookie")?.split(";").map(v => v.trim()).find(v => v.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1);
   if (!raw || raw.length > 160) return null;
   const tokenHash = await digest(raw);
-  const row = await db.prepare(`SELECT s.token_hash,s.csrf_hash,s.user_id,u.email,u.full_name,u.role,u.active,u.commission_agreement_id
+  const row = await db.prepare(`SELECT s.token_hash,s.csrf_hash,s.user_id,u.role,u.active,u.commission_agreement_id,v.ciphertext
     FROM crm_sessions s JOIN crm_users u ON u.tenant_id=s.tenant_id AND u.id=s.user_id
+    JOIN crm_pii_vault v ON v.tenant_id=u.tenant_id AND v.entity_type='user' AND v.entity_id=u.id
     WHERE s.tenant_id=? AND s.token_hash=? AND s.expires_at>? AND u.active=1`).bind(TENANT, tokenHash, Math.floor(Date.now() / 1000)).first<any>();
   if (!row) return null;
-  return { user: { id: row.user_id, email: row.email, full_name: row.full_name, role: row.role, active: row.active, commission_agreement_id: row.commission_agreement_id }, csrf: row.csrf_hash, tokenHash };
+  if (typeof row.ciphertext !== "string") throw new Error("User PII vault record is missing");
+  const userPii = await decryptVaultPayload<unknown>(env, vaultContext(TENANT, "user", row.user_id), row.ciphertext);
+  if (!validUserPii(userPii)) throw new Error("User PII payload is invalid");
+  return { user: { id: row.user_id, email: userPii.email, full_name: userPii.fullName, role: row.role, active: row.active, commission_agreement_id: row.commission_agreement_id }, csrf: row.csrf_hash, tokenHash };
 }
 function owner(session: Session): boolean { return session.user.role === "owner"; }
 function admin(session: Session): boolean { return session.user.role === "owner" || session.user.role === "admin"; }
@@ -214,7 +292,14 @@ async function login(request: Request, env: Env): Promise<Response> {
   const body = parsed.data;
   const email = typeof body.email === "string" ? body.email.trim().toLowerCase().slice(0, 254) : "";
   const password = typeof body.password === "string" ? body.password.slice(0, 256) : "";
-  const row = await env.CRM_DB.prepare("SELECT tenant_id,id,email,full_name,role,password_salt,password_hash,password_iterations,password_scheme,active,must_change_password,commission_agreement_id FROM crm_users WHERE tenant_id=? AND email_normalized=? LIMIT 1").bind(TENANT, email).first<any>();
+  const candidates = validEmail(email) ? await lookupIdentityCandidates(env, TENANT, "email", email) : [];
+  const tokens = identityTokens(candidates);
+  const row = tokens.length
+    ? await env.CRM_DB.prepare(`SELECT u.tenant_id,u.id,u.role,u.password_salt,u.password_hash,u.password_iterations,u.password_scheme,u.active,u.must_change_password,u.commission_agreement_id,v.ciphertext
+      FROM crm_users u JOIN crm_pii_vault v ON v.tenant_id=u.tenant_id AND v.entity_type='user' AND v.entity_id=u.id
+      WHERE u.tenant_id=? AND u.email_normalized IN (${tokens.map(() => "?").join(",")}) LIMIT 1`)
+      .bind(TENANT, ...tokens).first<any>()
+    : null;
   const valid = row && row.active === 1 && await matchesStoredPassword(password, row);
   if (!valid) {
     await env.CRM_DB.prepare(`INSERT INTO crm_login_attempts(ip_hash,window_start,attempts) VALUES(?,?,1)
@@ -226,16 +311,65 @@ async function login(request: Request, env: Env): Promise<Response> {
   const tokenHash = await digest(rawToken), expires = now + SESSION_SECONDS;
   await env.CRM_DB.prepare("INSERT INTO crm_sessions(token_hash,expires_at,created_at,user_id,last_seen_at,tenant_id,csrf_hash) VALUES(?,?,?,?,?,?,?)")
     .bind(tokenHash, expires, now, row.id, now, TENANT, await digest(csrf)).run();
+  if (typeof row.ciphertext !== "string") throw new Error("User PII vault record is missing");
+  const userPii = await decryptVaultPayload<unknown>(env, vaultContext(TENANT, "user", row.id), row.ciphertext);
+  if (!validUserPii(userPii)) throw new Error("User PII payload is invalid");
   await audit(env.CRM_DB, row.id, "login.success", "user", row.id);
-  return withCookies(reply({ user: { id: row.id, email: row.email, name: row.full_name, role: row.role, mustChangePassword: Boolean(row.must_change_password) }, csrf }),
+  return withCookies(reply({ user: { id: row.id, email: userPii.email, name: userPii.fullName, role: row.role, mustChangePassword: Boolean(row.must_change_password) }, csrf }),
     cookie(rawToken, SESSION_SECONDS), `sud-csrf=${csrf}; Path=/; Secure; SameSite=Strict; Max-Age=${SESSION_SECONDS}`);
 }
-async function listContacts(session: Session, db: D1Database): Promise<Response> {
-  const base = `SELECT id,business_name,first_name,surname,email,phone,location,town,website_url,sector,lead_status,pipeline_stage,source,assigned_user_id,lead_source_tier,audit_score,audit_date,next_follow_up_date,quote_amount_cents,monthly_fee_cents,hosting_enabled,created_at,updated_at FROM crm_contacts WHERE tenant_id=?`;
-  const rows = session.user.role === "consultant"
-    ? await db.prepare(`${base} AND assigned_user_id=? ORDER BY updated_at DESC LIMIT 500`).bind(TENANT, session.user.id).all()
-    : await db.prepare(`${base} ORDER BY updated_at DESC LIMIT 1000`).bind(TENANT).all();
-  return reply({ contacts: rows.results || [] });
+type ContactCursor = { createdAt: string; id: string };
+function encodeContactCursor(cursor: ContactCursor): string {
+  return b64(new TextEncoder().encode(`${cursor.createdAt}\u0000${cursor.id}`));
+}
+function decodeContactCursor(value: string): ContactCursor | null {
+  if (value.length > 512 || !/^[A-Za-z0-9_-]+$/u.test(value)) return null;
+  try {
+    const normalized = value.replaceAll("-", "+").replaceAll("_", "/");
+    const bytes = Uint8Array.from(atob(normalized + "=".repeat((4 - normalized.length % 4) % 4)), char => char.charCodeAt(0));
+    const decoded = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    const separator = decoded.indexOf("\u0000");
+    if (separator < 1 || decoded.indexOf("\u0000", separator + 1) !== -1) return null;
+    const createdAt = decoded.slice(0, separator), id = decoded.slice(separator + 1);
+    if (createdAt.length > 64 || !Number.isFinite(Date.parse(createdAt)) || !/^[A-Za-z0-9_-]{1,128}$/u.test(id)) return null;
+    return { createdAt, id };
+  } catch {
+    return null;
+  }
+}
+async function listContacts(session: Session, env: Env, cursorToken: string | null): Promise<Response> {
+  const db = env.CRM_DB;
+  const cursor = cursorToken ? decodeContactCursor(cursorToken) : null;
+  if (cursorToken && !cursor) return err(400, "Invalid contact page cursor");
+  const base = `SELECT c.id,c.lead_status,c.pipeline_stage,c.source,c.assigned_user_id,c.lead_source_tier,c.audit_score,c.audit_date,c.next_follow_up_date,c.quote_amount_cents,c.monthly_fee_cents,c.hosting_enabled,c.created_at,c.updated_at,v.ciphertext
+    FROM crm_contacts c LEFT JOIN crm_pii_vault v ON v.tenant_id=c.tenant_id AND v.entity_type='contact' AND v.entity_id=c.id WHERE c.tenant_id=?`;
+  const assigned = session.user.role === "consultant" ? " AND c.assigned_user_id=?" : "";
+  const cursorFilter = cursor ? " AND (c.created_at < ? OR (c.created_at = ? AND c.id < ?))" : "";
+  const bindings: (string | number)[] = [TENANT];
+  if (session.user.role === "consultant") bindings.push(session.user.id);
+  if (cursor) bindings.push(cursor.createdAt, cursor.createdAt, cursor.id);
+  bindings.push(CONTACT_PAGE_SIZE + 1);
+  const rows = await db.prepare(`${base}${assigned}${cursorFilter} ORDER BY c.created_at DESC,c.id DESC LIMIT ?`)
+    .bind(...bindings).all<Record<string, unknown>>();
+  const resultRows = rows.results || [];
+  const hasMore = resultRows.length > CONTACT_PAGE_SIZE;
+  const contacts = [];
+  for (const row of resultRows.slice(0, CONTACT_PAGE_SIZE)) {
+    if (typeof row.id !== "string" || typeof row.ciphertext !== "string") throw new Error("Contact PII vault record is missing");
+    const pii = await decryptVaultPayload<unknown>(env, vaultContext(TENANT, "contact", row.id), row.ciphertext);
+    if (!validContactPii(pii)) throw new Error("Contact PII payload is invalid");
+    const { ciphertext: _ciphertext, ...fields } = row;
+    contacts.push({
+      ...fields,
+      business_name: pii.businessName, first_name: pii.firstName, surname: pii.surname, email: pii.email, phone: pii.phone,
+      location: pii.location, town: pii.town, website_url: pii.websiteUrl, sector: pii.sector, notes: pii.notes,
+    });
+  }
+  const last = resultRows[CONTACT_PAGE_SIZE - 1];
+  const nextCursor = hasMore && typeof last?.id === "string" && typeof last.created_at === "string"
+    ? encodeContactCursor({ createdAt: last.created_at, id: last.id })
+    : null;
+  return reply({ contacts, nextCursor });
 }
 function validEnquiryPayload(value: unknown): value is { businessName: string; contactName: string; email: string; phone: string; message: string; serviceInterest: string; websiteUrl: string } {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
@@ -244,7 +378,7 @@ function validEnquiryPayload(value: unknown): value is { businessName: string; c
 }
 async function listEnquiries(session: Session, env: Env): Promise<Response> {
   const db = env.CRM_DB;
-  const sql = `SELECT e.id,e.external_id,e.form_type,e.source,e.received_at,e.consent_given,e.status,e.assigned_user_id,e.linked_contact_id,COALESCE(c.lead_source_tier,'unknown') lead_source_tier,v.ciphertext FROM crm_website_enquiries e JOIN crm_pii_vault v ON v.tenant_id=e.tenant_id AND v.entity_type='website_enquiry' AND v.entity_id=e.id LEFT JOIN crm_contacts c ON c.tenant_id=e.tenant_id AND c.id=e.linked_contact_id WHERE e.tenant_id=?`;
+  const sql = `SELECT e.id,e.external_id,e.form_type,e.source,e.received_at,e.consent_given,e.status,e.assigned_user_id,e.linked_contact_id,COALESCE(c.lead_source_tier,'unknown') lead_source_tier,v.ciphertext FROM crm_website_enquiries e LEFT JOIN crm_pii_vault v ON v.tenant_id=e.tenant_id AND v.entity_type='website_enquiry' AND v.entity_id=e.id LEFT JOIN crm_contacts c ON c.tenant_id=e.tenant_id AND c.id=e.linked_contact_id WHERE e.tenant_id=?`;
   const rows = session.user.role === "consultant"
     ? await db.prepare(`${sql} AND e.assigned_user_id=? ORDER BY e.received_at DESC LIMIT 500`).bind(TENANT, session.user.id).all()
     : await db.prepare(`${sql} ORDER BY e.received_at DESC LIMIT 1000`).bind(TENANT).all();
@@ -266,12 +400,15 @@ async function listEnquiries(session: Session, env: Env): Promise<Response> {
   return reply({ enquiries });
 }
 async function commissionRows(session: Session, db: D1Database): Promise<Response> {
-  const fields = `c.id,c.contact_id,c.source_type,c.source_id,c.item_type,c.source_tier,c.rate_bps,c.source_multiplier_bps,c.net_collected_cents,c.vat_excluded_cents,c.pass_through_excluded_cents,c.audit_bonus_cents,c.commission_amount_cents,c.currency,c.status,c.agreement_reference,c.agreement_version,c.payment_reference,c.payout_due_on,c.clawback_until,c.earned_at,c.paid_at,c.notes`;
+  const fields = `c.id,c.contact_id,c.source_type,c.source_id,c.item_type,c.source_tier,c.rate_bps,c.source_multiplier_bps,c.net_collected_cents,c.vat_excluded_cents,c.pass_through_excluded_cents,c.audit_bonus_cents,c.commission_amount_cents,c.currency,c.status,c.agreement_version,c.payout_due_on,c.clawback_until,c.earned_at,c.paid_at`;
   const verifiedAgreement = `EXISTS (SELECT 1 FROM crm_commission_agreements a WHERE a.tenant_id=c.tenant_id AND a.id=c.agreement_id AND a.user_id=c.user_id AND a.agreement_version=c.agreement_version AND a.verified_at<>'' AND a.verified_by_user_id<>'' AND a.effective_from<=substr(c.earned_at,1,10) AND (a.effective_to='' OR a.effective_to>=substr(c.earned_at,1,10)))`;
-  const rows = session.user.role === "consultant"
-    ? await db.prepare(`SELECT ${fields} FROM crm_commissions c WHERE c.tenant_id=? AND c.user_id=? AND ${verifiedAgreement} ORDER BY c.earned_at DESC LIMIT 500`).bind(TENANT, session.user.id).all()
-    : await db.prepare(`SELECT ${fields} FROM crm_commissions c WHERE c.tenant_id=? ORDER BY c.earned_at DESC LIMIT 1000`).bind(TENANT).all();
-  return reply({ commissions: rows.results || [] });
+  if (session.user.role === "admin") return err(403, "Owner or representative access required");
+  const rows = session.user.role === "owner"
+    ? await db.prepare(`SELECT ${fields} FROM crm_commissions c WHERE c.tenant_id=? ORDER BY c.earned_at DESC LIMIT 1000`).bind(TENANT).all()
+    : await db.prepare(`SELECT ${fields} FROM crm_commissions c WHERE c.tenant_id=? AND c.user_id=? AND ${verifiedAgreement} ORDER BY c.earned_at DESC LIMIT 500`).bind(TENANT, session.user.id).all();
+  return reply({ commissions: (rows.results || []).map((row: Record<string, unknown>) => ({
+    ...row, agreement_reference: "", payment_reference: "", notes: "",
+  })) });
 }
 async function readJsonObject(request: Request): Promise<{ data: Record<string, unknown> } | { response: Response }> {
   if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) return { response: err(415, "JSON request required") };
@@ -295,13 +432,129 @@ function validIsoDateOrEmpty(value: unknown): value is string {
   const date = new Date(`${value}T00:00:00.000Z`);
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
-async function updateContact(request: Request, session: Session, db: D1Database, contactId: string): Promise<Response> {
+async function assignContact(request: Request, session: Session, env: Env, contactId: string): Promise<Response> {
+  if (!owner(session)) return err(403, "Owner access required");
   const parsed = await readJsonObject(request);
   if ("response" in parsed) return parsed.response;
   const body = parsed.data;
-  const columns: Record<string, string> = { pipeline_stage: "pipeline_stage", lead_status: "lead_status", next_follow_up_date: "next_follow_up_date", notes: "notes" };
+  if (Object.keys(body).some((key) => !["userId", "leadSourceTier", "reason"].includes(key))
+      || (body.userId !== "" && typeof body.userId !== "string")
+      || typeof body.leadSourceTier !== "string" || !["unknown", "tier1", "tier2", "tier3"].includes(body.leadSourceTier)
+      || (body.reason !== undefined && (typeof body.reason !== "string" || !["", "owner_review", "rep_capacity", "specialist_fit", "client_request"].includes(body.reason)))) {
+    return err(400, "Choose a valid representative, lead-source tier, and assignment reason");
+  }
+  const userId = body.userId as string;
+  if (userId) {
+    const consultant = await env.CRM_DB.prepare("SELECT id FROM crm_users WHERE tenant_id=? AND id=? AND role='consultant' AND active=1")
+      .bind(TENANT, userId).first();
+    if (!consultant) return err(400, "Only an active consultant can receive a lead");
+  }
+  const contact = await env.CRM_DB.prepare("SELECT assigned_user_id,source FROM crm_contacts WHERE tenant_id=? AND id=?")
+    .bind(TENANT, contactId).first<{ assigned_user_id: string; source: string }>();
+  if (!contact) return err(404, "Contact not found");
+  const tier = body.leadSourceTier;
+  if ((contact.source === "website_inbound" && tier !== "tier3")
+      || (contact.source !== "website_inbound" && tier === "tier3")) return err(400, "Lead tier must match the recorded lead source");
+  const now = new Date().toISOString();
+  const results = await env.CRM_DB.batch([
+    env.CRM_DB.prepare(`UPDATE crm_contacts SET assigned_user_id=?,lead_source_tier=?,lead_source_set_at=?,updated_at=?
+      WHERE tenant_id=? AND id=? AND assigned_user_id=?`)
+      .bind(userId, tier, tier === "unknown" ? "" : now, now, TENANT, contactId, contact.assigned_user_id || ""),
+    env.CRM_DB.prepare(`INSERT INTO crm_lead_assignment_history
+      (tenant_id,id,entity_type,entity_id,previous_user_id,new_user_id,actor_user_id,reason,created_at)
+      SELECT ?,?,'contact',?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM crm_contacts WHERE tenant_id=? AND id=? AND assigned_user_id=?)`)
+      .bind(TENANT, crypto.randomUUID(), contactId, contact.assigned_user_id || "", userId, session.user.id,
+        typeof body.reason === "string" ? body.reason : "", now, TENANT, contactId, userId),
+    env.CRM_DB.prepare(`INSERT INTO crm_audit_events (tenant_id,id,actor_user_id,action,entity_type,entity_id,created_at,metadata_json)
+      SELECT ?,?,?,'contact.assigned','contact',?,?,? WHERE EXISTS (SELECT 1 FROM crm_contacts WHERE tenant_id=? AND id=? AND assigned_user_id=?)`)
+      .bind(TENANT, crypto.randomUUID(), session.user.id, contactId, now,
+        JSON.stringify({ previous_user_id: contact.assigned_user_id || "", new_user_id: userId, lead_source_tier: tier }),
+        TENANT, contactId, userId),
+  ]);
+  if (results[0]?.meta?.changes !== 1) return err(409, "Lead assignment changed; reload and try again");
+  if (results[1]?.meta?.changes !== 1 || results[2]?.meta?.changes !== 1) return err(500, "Lead assignment could not be fully recorded");
+  return reply({ ok: true, contactId, assignedUserId: userId || null, leadSourceTier: tier });
+}
+async function createContact(request: Request, session: Session, env: Env): Promise<Response> {
+  if (!owner(session)) return err(403, "Owner access required");
+  const parsed = await readJsonObject(request);
+  if ("response" in parsed) return parsed.response;
+  const body = parsed.data;
+  const fields = ["businessName", "firstName", "surname", "email", "phone", "location", "town", "websiteUrl", "sector", "notes",
+    "leadStatus", "pipelineStage", "source", "nextFollowUpDate"];
+  if (Object.keys(body).some((key) => !fields.includes(key))) return err(400, "Unexpected contact fields");
+  const pii: ContactPii = {
+    businessName: typeof body.businessName === "string" ? body.businessName.trim() : "",
+    firstName: typeof body.firstName === "string" ? body.firstName.trim() : "",
+    surname: typeof body.surname === "string" ? body.surname.trim() : "",
+    email: typeof body.email === "string" ? body.email.trim().toLowerCase() : "",
+    phone: typeof body.phone === "string" ? body.phone.trim() : "",
+    location: typeof body.location === "string" ? body.location.trim() : "",
+    town: typeof body.town === "string" ? body.town.trim() : "",
+    websiteUrl: typeof body.websiteUrl === "string" ? body.websiteUrl.trim() : "",
+    sector: typeof body.sector === "string" ? body.sector.trim() : "",
+    notes: typeof body.notes === "string" ? body.notes.trim() : "",
+  };
+  const limits: Record<keyof ContactPii, number> = {
+    businessName: 120, firstName: 120, surname: 120, email: 254, phone: 40,
+    location: 200, town: 120, websiteUrl: 300, sector: 120, notes: 5000,
+  };
+  if (pii.businessName.length < 2 || Object.entries(limits).some(([key, limit]) => pii[key as keyof ContactPii].length > limit)
+      || (pii.email !== "" && !validEmail(pii.email))
+      || (pii.phone !== "" && pii.phone.replace(/\D/gu, "").length < 7)) return err(400, "Enter valid contact details within the allowed field limits");
+  const leadStatus = body.leadStatus === undefined ? "new" : body.leadStatus;
+  const pipelineStage = body.pipelineStage === undefined ? "new" : body.pipelineStage;
+  const source = body.source === undefined ? "crm_manual" : body.source;
+  const nextFollowUpDate = body.nextFollowUpDate === undefined ? "" : body.nextFollowUpDate;
+  if (typeof leadStatus !== "string" || !["new", "contacted", "qualified", "proposal_sent", "active_client", "not_interested", "do_not_contact"].includes(leadStatus)
+      || typeof pipelineStage !== "string" || !["new", "contacted", "quoted", "accepted", "live", "lost"].includes(pipelineStage)
+      || typeof source !== "string" || !["crm_manual", "website_inbound", "csv_import", "legacy_import"].includes(source)
+      || !validIsoDateOrEmpty(nextFollowUpDate)) return err(400, "Choose valid lead status, pipeline stage, source, and follow-up date");
+
+  const emailCandidates = pii.email ? await lookupIdentityCandidates(env, TENANT, "email", pii.email) : [];
+  const phoneCandidates = pii.phone ? await lookupIdentityCandidates(env, TENANT, "phone", pii.phone) : [];
+  for (const [kind, candidates] of [["email", emailCandidates], ["phone", phoneCandidates]] as const) {
+    for (const candidate of candidates) {
+      const duplicate = await env.CRM_DB.prepare(`SELECT entity_id FROM crm_pii_lookup_hashes
+        WHERE tenant_id=? AND entity_type='contact' AND identity_type=? AND key_id=? AND lookup_hmac=? LIMIT 1`)
+        .bind(TENANT, kind, candidate.keyId, candidate.digest).first();
+      if (duplicate) return err(409, "A contact with matching details already exists; review the existing lead");
+    }
+  }
+
+  const db = env.CRM_DB, id = crypto.randomUUID(), now = new Date().toISOString();
+  const context = vaultContext(TENANT, "contact", id);
+  const encrypted = await encryptVaultPayload(env, context, pii);
+  const emailToken = emailCandidates.length ? activeIdentityToken(env, emailCandidates) : "";
+  const phoneToken = phoneCandidates.length ? activeIdentityToken(env, phoneCandidates) : "";
+  const contactGuard = { sql: "EXISTS (SELECT 1 FROM crm_contacts WHERE tenant_id=? AND id=?)", bindings: [TENANT, id] };
+  const statements: D1PreparedStatement[] = [
+    db.prepare(`INSERT INTO crm_contacts (tenant_id,id,business_name,email,phone,lead_status,pipeline_stage,source,next_follow_up_date,created_at,updated_at)
+      VALUES(?,?,'',?,?,?,?,?,?,?,?)`).bind(TENANT, id, emailToken, phoneToken, leadStatus, pipelineStage, source, nextFollowUpDate, now, now),
+    vaultUpsertStatement(db, context, encrypted, now, contactGuard),
+    ...lookupHashStatements(db, context, "email", emailCandidates, now, contactGuard),
+    ...lookupHashStatements(db, context, "phone", phoneCandidates, now, contactGuard),
+    db.prepare(`INSERT INTO crm_audit_events (tenant_id,id,actor_user_id,action,entity_type,entity_id,created_at,metadata_json)
+      SELECT ?,?,?,'contact.created','contact',?,?,? WHERE EXISTS (SELECT 1 FROM crm_contacts WHERE tenant_id=? AND id=?)`)
+      .bind(TENANT, crypto.randomUUID(), session.user.id, id, now, JSON.stringify({ source, consent_recorded: false }), TENANT, id),
+  ];
+  try {
+    const results = await db.batch(statements);
+    if (results.some((result) => result?.meta?.changes !== 1)) return err(500, "The contact could not be saved securely");
+  } catch (error) {
+    if (error instanceof Error && /UNIQUE constraint failed/iu.test(error.message)) return err(409, "A contact with matching details already exists; review the existing lead");
+    throw error;
+  }
+  return reply({ ok: true, contactId: id }, 201);
+}
+async function updateContact(request: Request, session: Session, env: Env, contactId: string): Promise<Response> {
+  const db = env.CRM_DB;
+  const parsed = await readJsonObject(request);
+  if ("response" in parsed) return parsed.response;
+  const body = parsed.data;
+  const columns: Record<string, string> = { pipeline_stage: "pipeline_stage", lead_status: "lead_status", next_follow_up_date: "next_follow_up_date" };
   const keys = Object.keys(body);
-  if (!keys.length || keys.some(key => !(key in columns))) return err(400, "Only pipeline stage, lead status, follow-up date, and notes may be updated");
+  if (!keys.length || keys.some(key => !(key in columns) && key !== "notes")) return err(400, "Only pipeline stage, lead status, follow-up date, and notes may be updated");
   const values: Array<string> = [];
   const sets: string[] = [];
   for (const key of keys) {
@@ -312,26 +565,41 @@ async function updateContact(request: Request, session: Session, db: D1Database,
       if (typeof value !== "string" || !["new", "contacted", "qualified", "proposal_sent", "active_client", "not_interested", "do_not_contact"].includes(value)) return err(400, "Invalid lead status");
     } else if (key === "next_follow_up_date") {
       if (!validIsoDateOrEmpty(value)) return err(400, "Follow-up date must be a valid YYYY-MM-DD date or blank");
-    } else if (key === "notes" && (typeof value !== "string" || value.length > 5000)) return err(400, "Notes must be text of at most 5,000 characters");
-    sets.push(`${columns[key]}=?`);
-    values.push(value as string);
+    } else if (key === "notes") {
+      if (typeof value !== "string" || value.length > 5000) return err(400, "Notes must be text of at most 5,000 characters");
+    } else {
+      sets.push(`${columns[key]}=?`);
+      values.push(value as string);
+    }
   }
   if (!await contactIsVisible(session, db, contactId)) return err(404, "Contact not found");
   const now = new Date().toISOString();
-  const updateSql = `UPDATE crm_contacts SET ${sets.join(",")},updated_at=? WHERE tenant_id=? AND id=?${session.user.role === "consultant" ? " AND assigned_user_id=?" : ""}`;
+  const updateSql = `UPDATE crm_contacts SET ${[...sets, "updated_at=?"].join(",")} WHERE tenant_id=? AND id=?${session.user.role === "consultant" ? " AND assigned_user_id=?" : ""}`;
   const updateValues = [...values, now, TENANT, contactId, ...(session.user.role === "consultant" ? [session.user.id] : [])];
   const auditId = crypto.randomUUID();
-  const results = await db.batch([
-    db.prepare(updateSql).bind(...updateValues),
+  const statements = [db.prepare(updateSql).bind(...updateValues)];
+  if (Object.hasOwn(body, "notes")) {
+    const pii = await loadContactPii(db, env, contactId);
+    pii.notes = body.notes as string;
+    const encrypted = await encryptVaultPayload(env, vaultContext(TENANT, "contact", contactId), pii);
+    const contactGuard = {
+      sql: `EXISTS (SELECT 1 FROM crm_contacts WHERE tenant_id=? AND id=?${session.user.role === "consultant" ? " AND assigned_user_id=?" : ""})`,
+      bindings: [TENANT, contactId, ...(session.user.role === "consultant" ? [session.user.id] : [])],
+    };
+    statements.push(vaultUpsertStatement(db, vaultContext(TENANT, "contact", contactId), encrypted, now, contactGuard));
+  }
+  statements.push(
     db.prepare(`INSERT INTO crm_audit_events (tenant_id,id,actor_user_id,action,entity_type,entity_id,created_at,metadata_json)
       SELECT ?,?,?,'contact.updated','contact',?,?,? WHERE EXISTS (SELECT 1 FROM crm_contacts WHERE tenant_id=? AND id=? AND updated_at=?)`)
       .bind(TENANT, auditId, session.user.id, contactId, now, JSON.stringify({ fields: keys }), TENANT, contactId, now),
-  ]);
+  );
+  const results = await db.batch(statements);
   if (results[0]?.meta?.changes !== 1) return err(404, "Contact not found");
-  if (results[1]?.meta?.changes !== 1) return err(500, "The change could not be audited");
+  if (results.some((result) => result?.meta?.changes !== 1)) return err(500, "The change could not be audited");
   return reply({ ok: true });
 }
-async function createActivity(request: Request, session: Session, db: D1Database, contactId: string): Promise<Response> {
+async function createActivity(request: Request, session: Session, env: Env, contactId: string): Promise<Response> {
+  const db = env.CRM_DB;
   const parsed = await readJsonObject(request);
   if ("response" in parsed) return parsed.response;
   const body = parsed.data;
@@ -343,40 +611,57 @@ async function createActivity(request: Request, session: Session, db: D1Database
   if (typeof summary !== "string" || !summary.trim() || summary.length > 2000 || typeof outcome !== "string" || outcome.length > 1000) return err(400, "Add a short summary and an outcome of at most 1,000 characters");
   if (!await contactIsVisible(session, db, contactId)) return err(404, "Contact not found");
   const id = crypto.randomUUID(), now = new Date().toISOString();
+  const context = vaultContext(TENANT, "activity", id);
+  const encrypted = await encryptVaultPayload(env, context, { summary: summary.trim(), outcome });
+  const contactGuard = {
+    sql: `EXISTS (SELECT 1 FROM crm_contacts WHERE tenant_id=? AND id=?${session.user.role === "consultant" ? " AND assigned_user_id=?" : ""})`,
+    bindings: [TENANT, contactId, ...(session.user.role === "consultant" ? [session.user.id] : [])],
+  };
+  const activityGuard = { sql: "EXISTS (SELECT 1 FROM crm_activities WHERE tenant_id=? AND id=?)", bindings: [TENANT, id] };
   const results = await db.batch([
-    db.prepare("INSERT INTO crm_activities (tenant_id,id,contact_id,event_type,channel,direction,summary,outcome,created_at) VALUES(?,?,?,?,?,?,?,?,?)")
-      .bind(TENANT, id, contactId, eventType, channel, direction, summary.trim(), outcome, now),
-    db.prepare("INSERT INTO crm_audit_events (tenant_id,id,actor_user_id,action,entity_type,entity_id,created_at,metadata_json) VALUES(?,?,?,'activity.created','activity',?,?,?)")
-      .bind(TENANT, crypto.randomUUID(), session.user.id, id, now, JSON.stringify({ contact_id: contactId, event_type: eventType })),
+    db.prepare(`INSERT INTO crm_activities (tenant_id,id,contact_id,event_type,channel,direction,summary,outcome,created_at)
+      SELECT ?,?,?,?,?,?,'','',? WHERE ${contactGuard.sql}`)
+      .bind(TENANT, id, contactId, eventType, channel, direction, now, ...contactGuard.bindings),
+    vaultUpsertStatement(db, context, encrypted, now, activityGuard),
+    db.prepare(`INSERT INTO crm_audit_events (tenant_id,id,actor_user_id,action,entity_type,entity_id,created_at,metadata_json)
+      SELECT ?,?,?,'activity.created','activity',?,?,? WHERE EXISTS (SELECT 1 FROM crm_activities WHERE tenant_id=? AND id=?)`)
+      .bind(TENANT, crypto.randomUUID(), session.user.id, id, now, JSON.stringify({ contact_id: contactId, event_type: eventType }), TENANT, id),
   ]);
-  if (results[0]?.meta?.changes !== 1 || results[1]?.meta?.changes !== 1) return err(500, "The activity could not be saved");
+  if (results[0]?.meta?.changes !== 1) return err(404, "Contact not found");
+  if (results.some((result) => result?.meta?.changes !== 1)) return err(500, "The activity could not be saved");
   return reply({ ok: true, activityId: id }, 201);
 }
 async function route(request: Request, env: Env): Promise<Response> {
   const u = new URL(request.url), path = u.pathname, method = request.method;
   if (path === "/api/health" && method === "GET") return reply({ ok: true, env: env.APP_ENV || "unknown" });
   if (path === "/api/setup/status" && method === "GET") return setupStatus(env);
+  if (path === "/api/setup/complete" && method === "POST") return completeOwnerSetup(request, env);
   if (env.APP_ENV === "production" && env.CRM_PII_RELEASE_READY !== "true") {
     return err(503, "CRM personal-data workflows are temporarily disabled pending verified data-protection controls");
   }
-  if (path === "/api/setup/complete" && method === "POST") return completeOwnerSetup(request, env);
   if (path === "/api/setup/password" && method === "POST") return completeInvitedPassword(request, env);
   if (path === "/api/login" && method === "POST") return login(request, env);
   if (path === "/api/logout" && method === "POST") {
-    const s = await loadSession(request, env.CRM_DB);
+    const s = await loadSession(request, env);
     if (!s) return withCookies(reply({ ok: true }), cookie("", 0), "sud-csrf=; Path=/; Secure; SameSite=Strict; Max-Age=0");
     if (!await csrfOkay(request, s)) return err(403, "Invalid request origin or CSRF token");
     await audit(env.CRM_DB, s.user.id, "logout", "user", s.user.id);
     await env.CRM_DB.prepare("DELETE FROM crm_sessions WHERE token_hash=? AND tenant_id=?").bind(s.tokenHash, TENANT).run();
     return withCookies(reply({ ok: true }), cookie("", 0), "sud-csrf=; Path=/; Secure; SameSite=Strict; Max-Age=0");
   }
-  const session = await loadSession(request, env.CRM_DB);
+  const session = await loadSession(request, env);
   if (!session) return err(401, "Sign in required");
   if (method !== "GET" && !await csrfOkay(request, session)) return err(403, "Invalid request origin or CSRF token");
-  const enquiryResponse = await enquiryApi(request, path, method, session, env.CRM_DB);
+  const enquiryResponse = await enquiryApi(request, path, method, session, env);
   if (enquiryResponse) return enquiryResponse;
-  const financeResponse = await financeApi(request, path, method, session, env.CRM_DB);
+  const agreementResponse = await commissionAgreementApi(request, path, method, session, env.CRM_DB);
+  if (agreementResponse) return agreementResponse;
+  const financeResponse = await financeApi(request, path, method, session, env);
   if (financeResponse) return financeResponse;
+  const migrationResponse = await migrationApi(request, path, method, session, env);
+  if (migrationResponse) return migrationResponse;
+  const contactAssignmentMatch = path.match(/^\/api\/admin\/contacts\/([A-Za-z0-9_-]{1,128})\/assign$/u);
+  if (contactAssignmentMatch && method === "POST") return assignContact(request, session, env, contactAssignmentMatch[1]);
   if (path === "/api/admin/users/reset" && method === "POST") {
     if (!owner(session)) return err(403, "Owner access required");
     return resetConsultantPassword(request, session, env);
@@ -387,10 +672,11 @@ async function route(request: Request, env: Env): Promise<Response> {
   }
   if (path === "/api/me" && method === "GET") return reply({ user: { id: session.user.id, email: session.user.email, name: session.user.full_name, role: session.user.role } });
   const activityMatch = path.match(/^\/api\/contacts\/([A-Za-z0-9_-]{1,128})\/activities$/u);
-  if (activityMatch && method === "POST") return createActivity(request, session, env.CRM_DB, activityMatch[1]);
+  if (activityMatch && method === "POST") return createActivity(request, session, env, activityMatch[1]);
   const contactMatch = path.match(/^\/api\/contacts\/([A-Za-z0-9_-]{1,128})$/u);
-  if (contactMatch && method === "PATCH") return updateContact(request, session, env.CRM_DB, contactMatch[1]);
-  if (path === "/api/contacts" && method === "GET") return listContacts(session, env.CRM_DB);
+  if (contactMatch && method === "PATCH") return updateContact(request, session, env, contactMatch[1]);
+  if (path === "/api/contacts" && method === "GET") return listContacts(session, env, u.searchParams.get("cursor"));
+  if (path === "/api/contacts" && method === "POST") return createContact(request, session, env);
   if (path === "/api/enquiries" && method === "GET") return listEnquiries(session, env);
   if (path === "/api/commissions" && method === "GET") return commissionRows(session, env.CRM_DB);
   if (path === "/api/activities" && method === "GET") {
@@ -400,22 +686,72 @@ async function route(request: Request, env: Env): Promise<Response> {
       ? await env.CRM_DB.prepare("SELECT id FROM crm_contacts WHERE tenant_id=? AND id=? AND assigned_user_id=?").bind(TENANT, contactId, session.user.id).first()
       : await env.CRM_DB.prepare("SELECT id FROM crm_contacts WHERE tenant_id=? AND id=?").bind(TENANT, contactId).first();
     if (!allowed) return err(404, "Contact not found");
-    const rows = await env.CRM_DB.prepare("SELECT id,event_type,channel,direction,summary,outcome,created_at FROM crm_activities WHERE tenant_id=? AND contact_id=? ORDER BY created_at DESC LIMIT 300").bind(TENANT, contactId).all();
-    return reply({ activities: rows.results || [] });
+    const activitySql = `SELECT a.id,a.event_type,a.channel,a.direction,a.created_at,v.ciphertext
+      FROM crm_activities a LEFT JOIN crm_pii_vault v ON v.tenant_id=a.tenant_id AND v.entity_type='activity' AND v.entity_id=a.id
+      JOIN crm_contacts c ON c.tenant_id=a.tenant_id AND c.id=a.contact_id
+      WHERE a.tenant_id=? AND a.contact_id=?${session.user.role === "consultant" ? " AND c.assigned_user_id=?" : ""}
+      ORDER BY a.created_at DESC LIMIT 300`;
+    const rows = await env.CRM_DB.prepare(activitySql)
+      .bind(TENANT, contactId, ...(session.user.role === "consultant" ? [session.user.id] : [])).all();
+    const activities = [];
+    for (const row of rows.results || []) {
+      if (typeof row.id !== "string" || typeof row.ciphertext !== "string") throw new Error("Activity PII vault record is missing");
+      const pii = await decryptVaultPayload<unknown>(env, vaultContext(TENANT, "activity", row.id), row.ciphertext);
+      if (!validActivityPii(pii)) throw new Error("Activity PII payload is invalid");
+      const { ciphertext: _ciphertext, ...fields } = row;
+      activities.push({ ...fields, summary: pii.summary, outcome: pii.outcome });
+    }
+    return reply({ activities });
   }
   if (path === "/api/users" && method === "GET") {
-    if (!admin(session)) return err(403, "Administrator access required");
-    const rows = await env.CRM_DB.prepare("SELECT id,email,full_name,role,active,commission_agreement_id FROM crm_users WHERE tenant_id=? ORDER BY full_name").bind(TENANT).all();
-    return reply({ users: rows.results || [] });
+    if (!owner(session)) return err(403, "Owner access required");
+    const rows = await env.CRM_DB.prepare(`SELECT u.id,u.role,u.active,u.commission_agreement_id,v.ciphertext
+      FROM crm_users u LEFT JOIN crm_pii_vault v ON v.tenant_id=u.tenant_id AND v.entity_type='user' AND v.entity_id=u.id
+      WHERE u.tenant_id=? ORDER BY u.id`).bind(TENANT).all();
+    const users = [];
+    for (const row of rows.results || []) {
+      if (typeof row.id !== "string" || typeof row.ciphertext !== "string") throw new Error("User PII vault record is missing");
+      const pii = await decryptVaultPayload<unknown>(env, vaultContext(TENANT, "user", row.id), row.ciphertext);
+      if (!validUserPii(pii)) throw new Error("User PII payload is invalid");
+      users.push({ id: row.id, email: pii.email, full_name: pii.fullName, role: row.role, active: row.active, commission_agreement_id: row.commission_agreement_id });
+    }
+    return reply({ users });
   }
   if (path === "/api/dashboard" && method === "GET") {
-    const [contacts, open, owed, activities] = await Promise.all([
+    const pipelineFilter = session.user.role === "consultant" ? " AND assigned_user_id=?" : "";
+    const pipelineBindings = session.user.role === "consultant" ? [TENANT, session.user.id] : [TENANT];
+    const pipelineRowsRequest = env.CRM_DB.prepare(`SELECT pipeline_stage,COUNT(*) n,COALESCE(SUM(quote_amount_cents),0) unweighted_cents,
+      COALESCE(SUM(CASE WHEN pipeline_stage IN ('accepted','live') THEN COALESCE(quote_amount_cents,0)
+        WHEN pipeline_stage='quoted' THEN (COALESCE(quote_amount_cents,0)*35+50)/100
+        WHEN pipeline_stage='contacted' THEN (COALESCE(quote_amount_cents,0)*10+50)/100 ELSE 0 END),0) weighted_cents,
+      COALESCE(SUM(CASE WHEN pipeline_stage='live' THEN COALESCE(monthly_fee_cents,0) ELSE 0 END),0) monthly_live_cents
+      FROM crm_contacts WHERE tenant_id=?${pipelineFilter} GROUP BY pipeline_stage`)
+      .bind(...pipelineBindings).all<{ pipeline_stage: string; n: number; unweighted_cents: number; weighted_cents: number; monthly_live_cents: number }>();
+    const [contacts, open, owed, activities, pipelineRows] = await Promise.all([
       session.user.role === "consultant" ? env.CRM_DB.prepare("SELECT COUNT(*) n FROM crm_contacts WHERE tenant_id=? AND assigned_user_id=?").bind(TENANT, session.user.id).first<any>() : env.CRM_DB.prepare("SELECT COUNT(*) n FROM crm_contacts WHERE tenant_id=?").bind(TENANT).first<any>(),
       session.user.role === "consultant" ? env.CRM_DB.prepare("SELECT COUNT(*) n FROM crm_contacts WHERE tenant_id=? AND assigned_user_id=? AND pipeline_stage IN ('new','contacted','quoted')").bind(TENANT, session.user.id).first<any>() : env.CRM_DB.prepare("SELECT COUNT(*) n FROM crm_contacts WHERE tenant_id=? AND pipeline_stage IN ('new','contacted','quoted')").bind(TENANT).first<any>(),
       session.user.role === "consultant" ? env.CRM_DB.prepare(`SELECT COALESCE(SUM(c.commission_amount_cents),0) n FROM crm_commissions c WHERE c.tenant_id=? AND c.user_id=? AND c.status='owed' AND EXISTS (SELECT 1 FROM crm_commission_agreements a WHERE a.tenant_id=c.tenant_id AND a.id=c.agreement_id AND a.user_id=c.user_id AND a.agreement_version=c.agreement_version AND a.verified_at<>'' AND a.verified_by_user_id<>'' AND a.effective_from<=substr(c.earned_at,1,10) AND (a.effective_to='' OR a.effective_to>=substr(c.earned_at,1,10)))`).bind(TENANT, session.user.id).first<any>() : Promise.resolve({ n: null }),
-      session.user.role === "consultant" ? env.CRM_DB.prepare("SELECT COUNT(*) n FROM crm_activities a JOIN crm_contacts c ON c.tenant_id=a.tenant_id AND c.id=a.contact_id WHERE a.tenant_id=? AND c.assigned_user_id=?").bind(TENANT, session.user.id).first<any>() : env.CRM_DB.prepare("SELECT COUNT(*) n FROM crm_activities WHERE tenant_id=?").bind(TENANT).first<any>()
+      session.user.role === "consultant" ? env.CRM_DB.prepare("SELECT COUNT(*) n FROM crm_activities a JOIN crm_contacts c ON c.tenant_id=a.tenant_id AND c.id=a.contact_id WHERE a.tenant_id=? AND c.assigned_user_id=?").bind(TENANT, session.user.id).first<any>() : env.CRM_DB.prepare("SELECT COUNT(*) n FROM crm_activities WHERE tenant_id=?").bind(TENANT).first<any>(),
+      pipelineRowsRequest,
     ]);
-    return reply({ contactCount: contacts?.n || 0, openLeadCount: open?.n || 0, owedCommissionCents: owed?.n ?? null, activityCount: activities?.n || 0 });
+    const stages: Record<string, number> = { new: 0, contacted: 0, quoted: 0, accepted: 0, live: 0, lost: 0 };
+    let unweightedPipelineCents = 0, weightedPipelineCents = 0, monthlyLiveCents = 0;
+    for (const row of pipelineRows.results || []) {
+      if (Object.hasOwn(stages, row.pipeline_stage)) stages[row.pipeline_stage] = row.n;
+      unweightedPipelineCents += row.unweighted_cents;
+      weightedPipelineCents += row.weighted_cents;
+      monthlyLiveCents += row.monthly_live_cents;
+    }
+    const wonCount = stages.accepted + stages.live;
+    const pipelineLeadCount = Object.values(stages).reduce((sum, count) => sum + count, 0);
+    return reply({
+      contactCount: contacts?.n || 0, openLeadCount: open?.n || 0, owedCommissionCents: owed?.n ?? null, activityCount: activities?.n || 0,
+      pipeline: {
+        stages, leadCount: pipelineLeadCount, wonCount,
+        conversionPercent: pipelineLeadCount ? Math.round((wonCount / pipelineLeadCount) * 1000) / 10 : 0,
+        unweightedPipelineCents, weightedPipelineCents, monthlyLiveCents,
+      },
+    });
   }
   if (path === "/api/admin/audit" && method === "GET") {
     if (!admin(session)) return err(403, "Administrator access required");

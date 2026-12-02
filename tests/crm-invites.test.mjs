@@ -2,12 +2,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import worker from "../crm-worker/src/index.ts";
+import { activeEmailToken, encryptedUser, piiEnv } from "./crm-pii-test-helpers.mjs";
 
 const hex = bytes => [...new Uint8Array(bytes)].map(x => x.toString(16).padStart(2, "0")).join("");
 const sha = async value => hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)));
 
 class InviteD1 {
   users = [];
+  vault = [];
   tokens = [];
   audits = [];
   queries = [];
@@ -28,11 +30,11 @@ class InviteD1 {
           const user = db.users.find(x => x.tenant === values[0] && x.id === values[1] && x.role === "consultant");
           return user ? { id: user.id } : null;
         }
-        if (sql.includes("FROM crm_users WHERE tenant_id=? AND email_normalized=?")) {
-          const user = db.users.find(x => x.tenant === values[0] && x.email_normalized === values[1]);
+        if (sql.includes("FROM crm_users") && sql.includes("email_normalized")) {
+          const user = db.users.find(x => x.tenant === values[0] && values.slice(1).includes(x.email_normalized));
           return user ? { tenant_id: user.tenant, id: user.id, email: user.email, full_name: user.fullName, role: user.role,
             password_salt: user.salt, password_hash: user.hash, password_iterations: user.iterations, password_scheme: user.scheme,
-            active: user.active, must_change_password: user.mustChange, commission_agreement_id: user.commission_agreement_id } : null;
+            active: user.active, must_change_password: user.mustChange, commission_agreement_id: user.commission_agreement_id, ciphertext: user.ciphertext } : null;
         }
         if (sql.includes("FROM crm_password_setup_tokens t JOIN crm_users")) {
           const token = db.tokens.find(x => x.tenant === values[0] && x.hash === values[1]);
@@ -44,6 +46,9 @@ class InviteD1 {
       },
       async all() {
         db.queries.push({ sql, values: [...values] });
+        if (sql.includes("FROM crm_users u")) return { results: db.users.map(x => ({
+          id: x.id, role: x.role, active: x.active, commission_agreement_id: x.commission_agreement_id || "", ciphertext: x.ciphertext,
+        })) };
         if (sql.includes("FROM crm_users")) return { results: db.users.map(x => ({ id: x.id, email: x.email, full_name: x.fullName, role: x.role, active: x.active, commission_agreement_id: x.commission_agreement_id || "" })) };
         return { results: [] };
       },
@@ -69,6 +74,12 @@ class InviteD1 {
           if (db.users.some(x => x.email_normalized === values[9])) throw new Error("UNIQUE constraint failed: crm_users.email_normalized");
           const [tenant, id, email, fullName, salt, hash, iterations, createdAt, updatedAt, email_normalized, createdBy] = values;
           db.users.push({ tenant, id, email, fullName, role: "consultant", salt, hash, iterations, scheme: "scrypt_v1", active: 0, mustChange: 1, createdAt, updatedAt, email_normalized, commission_agreement_id: "", createdBy });
+          return { success: true, meta: { changes: 1 } };
+        }
+        if (sql.includes("INSERT INTO crm_pii_vault")) {
+          db.vault.push(values);
+          const user = db.users.find(x => x.tenant === values[0] && x.id === values[2]);
+          if (user) user.ciphertext = values[3];
           return { success: true, meta: { changes: 1 } };
         }
         if (sql.includes("INSERT INTO crm_password_setup_tokens")) {
@@ -111,6 +122,7 @@ async function seeded(role = "owner") {
   db.sessionRow = {
     token_hash: await sha(sessionToken), csrf_hash: await sha(csrfToken), user_id: "synthetic-owner",
     email: "owner@example.test", full_name: "Synthetic Owner", role, active: 1, commission_agreement_id: "",
+    ciphertext: await encryptedUser("synthetic-owner", "owner@example.test", "Synthetic Owner"),
   };
   return { db, sessionToken, csrfToken };
 }
@@ -129,12 +141,13 @@ function publicPost(path, body) {
     method: "POST", headers: { Origin: "https://crm.example.test", "Content-Type": "application/json" }, body: JSON.stringify(body),
   });
 }
-function syntheticConsultant(id = "synthetic-rep") {
-  return { tenant: "straight-up-digital", id, email: "rep@example.test", fullName: "Synthetic Rep", role: "consultant",
+async function syntheticConsultant(id = "synthetic-rep") {
+  return { tenant: "straight-up-digital", id, email: "rep@example.test", fullName: "tokenized", role: "consultant",
     salt: "1234567890abcdef1234567890abcdef", hash: "a".repeat(64), iterations: 310_000, scheme: "pbkdf2_sha256",
-    active: 1, mustChange: 0, email_normalized: "rep@example.test", commission_agreement_id: "" };
+    active: 1, mustChange: 0, email_normalized: await activeEmailToken("rep@example.test"), commission_agreement_id: "",
+    ciphertext: await encryptedUser(id, "rep@example.test", "Synthetic Rep") };
 }
-const env = db => ({ CRM_DB: db, ASSETS: { fetch: async () => new Response("asset") }, APP_ENV: "test" });
+const env = db => ({ CRM_DB: db, ASSETS: { fetch: async () => new Response("asset") }, APP_ENV: "test", ...piiEnv });
 
 test("only the owner can invite a consultant; account stays inactive and gets no default agreement", async () => {
   const { db, sessionToken, csrfToken } = await seeded("consultant");
@@ -161,8 +174,18 @@ test("owner invitation stores only a hash, returns a fragment link once, and cre
   assert.equal(db.users.length, 1);
   assert.equal(db.users[0].role, "consultant");
   assert.equal(db.users[0].active, 0);
+  assert.notEqual(db.users[0].email, "rep@example.test");
+  assert.notEqual(db.users[0].fullName, "Synthetic Rep");
   assert.equal(db.users[0].commission_agreement_id, "");
   assert.equal(db.audits.length, 1);
+  const roster = await worker.fetch(new Request("https://crm.example.test/api/users", {
+    headers: { Cookie: `__Host-sud-crm=${sessionToken}` },
+  }), env(db));
+  assert.equal(roster.status, 200);
+  const users = await roster.json();
+  assert.equal(users.users[0].email, "rep@example.test");
+  assert.equal(users.users[0].full_name, "Synthetic Rep");
+  assert.doesNotMatch(db.queries.at(-1).sql, /u\.email|u\.full_name/u);
 });
 
 test("invite token activates the representative once with a strong password; replay is rejected", async () => {
@@ -199,7 +222,7 @@ test("expired invitation links cannot activate the inactive account", async () =
 
 test("only an owner can reset a consultant password", async () => {
   const { db, sessionToken, csrfToken } = await seeded("consultant");
-  db.users.push(syntheticConsultant());
+  db.users.push(await syntheticConsultant());
   const response = await worker.fetch(ownerPost("/api/admin/users/reset", { sessionToken, csrfToken, body: { userId: "synthetic-rep" } }), env(db));
   assert.equal(response.status, 403);
   assert.equal(db.users[0].active, 1);
@@ -208,7 +231,7 @@ test("only an owner can reset a consultant password", async () => {
 
 test("owner reset deactivates the consultant, revokes sessions, and stores only a hashed one-use reset token", async () => {
   const { db, sessionToken, csrfToken } = await seeded();
-  const consultant = syntheticConsultant();
+  const consultant = await syntheticConsultant();
   db.users.push(consultant);
   db.sessions.push({ tenant: consultant.tenant, user_id: consultant.id }, { tenant: consultant.tenant, user_id: "another-user" });
   const response = await worker.fetch(ownerPost("/api/admin/users/reset", { sessionToken, csrfToken, body: { userId: consultant.id } }), env(db));
@@ -231,7 +254,7 @@ test("owner reset deactivates the consultant, revokes sessions, and stores only 
 
 test("reset token enrolls a new scrypt password once, permits login, and rejects replay", async () => {
   const { db, sessionToken, csrfToken } = await seeded();
-  const consultant = syntheticConsultant();
+  const consultant = await syntheticConsultant();
   db.users.push(consultant);
   const reset = await worker.fetch(ownerPost("/api/admin/users/reset", { sessionToken, csrfToken, body: { userId: consultant.id } }), env(db));
   assert.equal(reset.status, 201);
@@ -252,7 +275,7 @@ test("reset token enrolls a new scrypt password once, permits login, and rejects
 
 test("expired password-reset token cannot reactivate the consultant", async () => {
   const { db, sessionToken, csrfToken } = await seeded();
-  const consultant = syntheticConsultant();
+  const consultant = await syntheticConsultant();
   db.users.push(consultant);
   const reset = await worker.fetch(ownerPost("/api/admin/users/reset", { sessionToken, csrfToken, body: { userId: consultant.id } }), env(db));
   assert.equal(reset.status, 201);

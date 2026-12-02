@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { websiteBuildHostingBundles, websiteHostingBundles } from "../src/data/bundles.ts";
 
@@ -19,10 +19,10 @@ const form = read("../src/components/EnquiryForm.astro");
 const serviceOptions = read("../shared/enquiry-service-options.mts");
 const whatsapp = read("../src/components/WhatsAppButton.astro");
 const styles = read("../src/styles/global.css");
+const redesignStyles = read("../src/styles/redesign.css");
 const layout = read("../src/layouts/BaseLayout.astro");
 const footer = read("../src/components/SiteFooter.astro");
 const astro = read("../astro.config.mjs");
-const robots = read("../src/pages/robots.txt.ts");
 const paystack = read("../docs/paystack-setup.md");
 const imageCredits = read("../docs/image-credits.md");
 const faqs = read("../src/data/faqs.ts");
@@ -32,6 +32,7 @@ const about = read("../src/pages/about.astro");
 const servicesIndexPage = read("../src/pages/services.astro");
 const serviceDetailTemplate = read("../src/pages/services/[slug].astro");
 const core = read("../src/components/Core.astro");
+const backToTop = read("../src/components/BackToTopButton.astro");
 const businessIllustration = read("../public/illustrations/local-business-digital.svg");
 
 test("public business identity is owner-supplied and service area is online-only South Africa", () => {
@@ -76,10 +77,9 @@ test("hosting tiers show both billing choices and prefill the requested plan", (
   ]) {
     assert.ok(pricing.includes(label), `missing package content: ${label}`);
   }
-  assert.match(home, /contact\?plan=\$\{plan\.slug\}&billing=monthly#enquiry/);
+  assert.match(home, /href: "\/pricing#hosting-packages"/);
   assert.match(pricingPage, /contact\?plan=\$\{plan\.slug\}&billing=monthly#enquiry/);
   assert.match(pricingPage, /contact\?plan=\$\{plan\.slug\}&billing=annual#enquiry/);
-  assert.match(home, /contact\?plan=domain#enquiry/);
   assert.match(pricingPage, /contact\?plan=domain#enquiry/);
   assert.match(serviceOptions, /Additional domain registration or renewal request/);
   assert.match(form, /data-plan-requests=\{JSON\.stringify\(planRequests\)\}/);
@@ -131,7 +131,7 @@ test("the R1,500 website price is limited to the one-page starter", () => {
   const servicesData = read("../src/data/services.ts");
   assert.match(servicesData, /One-Page Starter/);
   assert.match(servicesData, /Hosting is separate for standalone builds from R129\/month/);
-  assert.match(home, /service\.summary/);
+  assert.match(home, /starterPrice/);
   assert.doesNotMatch(servicesData, /five-page.*R1,500/i);
 });
 
@@ -159,8 +159,9 @@ test("owner-confirmed website packages show fixed rates, scopes, milestones and 
     assert.ok(faqs.includes(price), `FAQ is missing ${price}`);
   }
   assert.match(faqs, /Paystack checkout is not active/i);
-  assert.match(home, /websiteBuildPackages\.map/);
-  assert.match(home, /See full scope/);
+  assert.match(home, /websiteBuildPrices/);
+  assert.match(home, /Compare all six builds/);
+  assert.match(home, /\/services\/website-design-and-development#website-packages/);
   assert.match(bundlesPage, /Build list price:<\/strong>/);
   assert.match(bundlesPage, /After the included first year:<\/strong>/);
   assert.match(bundlesPage, /first hosting year/);
@@ -229,16 +230,20 @@ test("WhatsApp offers audit, hosting, domain and general enquiry intents", () =>
 
 test("mobile floating actions clear the sticky audit bar and preserve touch targets", () => {
   assert.match(styles, /body\.has-sticky-audit \.floating-actions\s*\{\s*bottom: calc\(92px \+ env\(safe-area-inset-bottom\)\)/);
-  assert.match(styles, /\.whatsapp-button\s*\{[^}]*min-height: 48px/s);
+  assert.match(styles, /\.whatsapp-button\s*\{[^}]*min-height: 52px/s);
   assert.match(styles, /\.back-to-top\s*\{[^}]*width: 48px/s);
   assert.match(styles, /\.whatsapp-menu__panel\s*\{[^}]*left: 0/s);
   assert.doesNotMatch(styles.match(/\.whatsapp-menu__panel\s*\{[^}]*\}/s)?.[0] ?? "", /right:\s*0/);
   assert.match(layout, /class="floating-actions" role="group"/);
+  assert.match(redesignStyles, /body:not\(\.has-scrolled\) \.floating-actions\s*\{\s*visibility:hidden;\s*pointer-events:none;/);
+  assert.match(backToTop, /classList\.toggle\("has-scrolled", window\.scrollY > 480\)/);
 });
 
 test("brand and founder treatments are larger, responsive and use only supplied imagery", () => {
   assert.match(styles, /\.brand img\s*\{[^}]*height: 40px/s);
   assert.match(styles, /\.brand img\s*\{[^}]*height: 36px/s);
+  assert.match(layout, /styles\/redesign\.css/);
+  assert.match(redesignStyles, /\.home-hero__grid/);
   assert.match(about, /ownerSupplied\.founderPhoto/);
   assert.match(about, /founder-panel__brand/);
   assert.match(about, /founder-panel__bio/);
@@ -246,7 +251,21 @@ test("brand and founder treatments are larger, responsive and use only supplied 
   assert.match(core, /prefers-reduced-motion/);
   assert.match(core, /data-core-needle/);
   assert.match(core, /needle\.setAttribute\("transform"/);
-  assert.match(home, /local-business-digital\.svg/);
+  assert.match(home, /africa-network-hero\.webp/);
+  for (const image of [
+    "africa-network-hero.webp",
+    "clinic-practice.webp",
+    "guest-house.webp",
+    "online-shop.webp",
+    "restaurant.webp",
+    "website-design.webp",
+  ]) {
+    assert.ok(imageCredits.includes(`public/images/art-directed/${image}`), `missing image provenance: ${image}`);
+    assert.ok(
+      existsSync(new URL(`../public/images/art-directed/${image}`, import.meta.url)),
+      `missing redesign image: ${image}`,
+    );
+  }
   assert.match(businessIllustration, /<svg/);
 });
 

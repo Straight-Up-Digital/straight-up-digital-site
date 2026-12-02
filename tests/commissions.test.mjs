@@ -50,7 +50,7 @@ test("audit-conversion bonus requires a unique audit ID and is not inferred for 
 });
 
 test("effective-from and effective-to dates are inclusive, with payments outside denied", () => {
-  const bounded = agreement();
+  const bounded = { ...agreement(), effectiveTo: "" };
   bounded.effectiveFrom = "2026-11-25";
   bounded.effectiveTo = "2026-12-31";
   assert.equal(calculateCommission(base({ agreement: bounded, clearedAt: "2026-11-25T00:00:00.000Z" })).eligible, true);

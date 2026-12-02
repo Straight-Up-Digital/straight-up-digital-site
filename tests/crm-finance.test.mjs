@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import worker from "../crm-worker/src/index.ts";
+import { encryptedContact, encryptedUser, piiEnv } from "./crm-pii-test-helpers.mjs";
+import { decryptPii } from "../shared/pii-vault.mts";
 
 const hex = bytes => [...new Uint8Array(bytes)].map(x => x.toString(16).padStart(2, "0")).join("");
 const sha = async value => hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)));
@@ -15,12 +17,20 @@ class FinanceD1 {
   recurring = [{ id: "synthetic-recurring", tenant: "straight-up-digital", frequency: "monthly", next_due_on: "2026-01-31", active: 1 }];
   projects = [];
   audits = [];
+  vault = [];
+  vaultRecords = new Map();
+  contactCiphertext = "";
+  balanceReadGate;
 
   prepare(sql) {
     const db = this;
     let values = [];
     return {
-      bind(...args) { values = args; return this; },
+      bind(...args) {
+        values = args;
+        assert.equal((sql.match(/\?/gu) || []).length, args.length, `SQL bind count mismatch: ${sql}`);
+        return this;
+      },
       async first() {
         db.calls.push({ sql, values: [...values], kind: "first" });
         if (sql.includes("FROM crm_sessions s JOIN crm_users")) {
@@ -30,12 +40,24 @@ class FinanceD1 {
         if (sql.includes("FROM crm_contacts WHERE tenant_id=? AND id=?")) return db.contacts.find(x => x.tenant === values[0] && x.id === values[1]) || null;
         if (sql.includes("FROM crm_invoices WHERE tenant_id=? AND id=? AND contact_id=?")) return db.invoices.find(x => x.tenant === values[0] && x.id === values[1] && x.contact_id === values[2]) || null;
         if (sql.includes("FROM crm_invoices WHERE tenant_id=? AND id=?")) return db.invoices.find(x => x.tenant === values[0] && x.id === values[1]) || null;
-        if (sql.includes("FROM crm_payments WHERE tenant_id=? AND invoice_id=?")) return { total: db.payments.filter(x => x.tenant === values[0] && x.invoice_id === values[1] && !["refunded", "reversed"].includes(x.payment_status)).reduce((sum, x) => sum + x.amount_cents, 0) };
+        if (sql.includes("FROM crm_payments WHERE tenant_id=? AND invoice_id=?")) {
+          const total = db.payments.filter(x => x.tenant === values[0] && x.invoice_id === values[1] && !["refunded", "reversed"].includes(x.payment_status)).reduce((sum, x) => sum + x.amount_cents, 0);
+          if (db.balanceReadGate) await db.balanceReadGate();
+          return { total };
+        }
         if (sql.includes("FROM crm_recurring_items WHERE tenant_id=? AND id=? AND active=1")) return db.recurring.find(x => x.tenant === values[0] && x.id === values[1] && x.active === 1) || null;
         if (sql.includes("FROM crm_quotes WHERE tenant_id=? AND id=? AND contact_id=?")) return db.quotes.find(x => x.tenant === values[0] && x.id === values[1] && x.contact_id === values[2]) || null;
         return null;
       },
-      async all() { db.calls.push({ sql, values: [...values], kind: "all" }); return { results: [] }; },
+      async all() {
+        db.calls.push({ sql, values: [...values], kind: "all" });
+        if (sql.includes("FROM crm_quotes q")) return { results: db.quotes.map(row => ({ ...row, ciphertext: db.vaultRecords.get(`quote:${row.id}`), contact_ciphertext: db.contactCiphertext })) };
+        if (sql.includes("FROM crm_invoices i")) return { results: db.invoices.map(row => ({ ...row, ciphertext: db.vaultRecords.get(`invoice:${row.id}`), contact_ciphertext: db.contactCiphertext })) };
+        if (sql.includes("FROM crm_payments p")) return { results: db.payments.map(row => ({ ...row, ciphertext: db.vaultRecords.get(`payment:${row.id}`), contact_ciphertext: db.contactCiphertext })) };
+        if (sql.includes("FROM crm_recurring_items r")) return { results: db.recurring.map(row => ({ ...row, ciphertext: db.vaultRecords.get(`recurring_item:${row.id}`), contact_ciphertext: db.contactCiphertext })) };
+        if (sql.includes("FROM crm_projects p")) return { results: db.projects.map(row => ({ ...row, ciphertext: db.vaultRecords.get(`project:${row.id}`), contact_ciphertext: db.contactCiphertext })) };
+        return { results: [] };
+      },
       async run() {
         db.calls.push({ sql, values: [...values], kind: "run" });
         if (sql.includes("INSERT INTO crm_quotes")) {
@@ -45,6 +67,14 @@ class FinanceD1 {
           const [tenant, id, contact_id, quote_id, invoice_number, description, amount_cents, issued_on, due_on, created_at] = values;
           db.invoices.push({ tenant, id, contact_id, quote_id, invoice_number, description, amount_cents, issued_on, due_on, status: "issued", created_at });
         } else if (sql.includes("INSERT INTO crm_payments")) {
+          const invoiceId = values[3];
+          if (sql.includes("FROM crm_invoices i")) {
+            const invoice = db.invoices.find(row => row.tenant === values.at(-4) && row.id === values.at(-3)
+              && row.contact_id === values.at(-2) && row.status !== "void");
+            const paid = db.payments.filter(row => row.tenant === invoice?.tenant && row.invoice_id === invoiceId
+              && !["refunded", "reversed"].includes(row.payment_status)).reduce((sum, row) => sum + row.amount_cents, 0);
+            if (!invoice || invoice.amount_cents - paid < values.at(-1)) return { success: true, meta: { changes: 0 } };
+          }
           const [tenant, id, contact_id, invoice_id, amount_cents, paid_on, method, reference, notes, created_at, vat_amount_cents, pass_through_amount_cents, commission_item_type, commission_user_id, commission_source_tier, commission_source_type] = values;
           db.payments.push({ tenant, id, contact_id, invoice_id, amount_cents, paid_on, method, reference, notes, created_at, vat_amount_cents, pass_through_amount_cents, commission_item_type, commission_user_id, commission_source_tier, commission_source_type, payment_status: "unverified" });
         } else if (sql.includes("INSERT INTO crm_recurring_items")) {
@@ -60,7 +90,21 @@ class FinanceD1 {
           const row = db.quotes.find(x => x.tenant === tenant && x.id === id);
           if (!row) return { success: true, meta: { changes: 0 } };
           row.status = status; row.accepted_at ||= status === "accepted" ? accepted_at : ""; row.sent_at ||= status === "sent" ? sent_at : ""; row.updated_at = updated_at;
-        } else if (sql.includes("INSERT INTO crm_audit_events")) db.audits.push(values);
+        } else if (sql.includes("INSERT INTO crm_pii_vault")) {
+          if (sql.includes("WHERE EXISTS (SELECT 1 FROM crm_payments")
+              && !db.payments.some(row => row.tenant === values.at(-2) && row.id === values.at(-1))) {
+            return { success: true, meta: { changes: 0 } };
+          }
+          db.vault.push(values);
+          db.vaultRecords.set(`${values[1]}:${values[2]}`, values[3]);
+        }
+        else if (sql.includes("INSERT INTO crm_audit_events")) {
+          if (sql.includes("WHERE EXISTS (SELECT 1 FROM crm_payments")
+              && !db.payments.some(row => row.tenant === values.at(-2) && row.id === values.at(-1))) {
+            return { success: true, meta: { changes: 0 } };
+          }
+          db.audits.push(values);
+        }
         return { success: true, meta: { changes: 1 } };
       },
     };
@@ -72,9 +116,15 @@ async function seed(role = "owner") {
   const db = new FinanceD1();
   const sessionToken = "synthetic-finance-session-1234567890";
   const csrfToken = "synthetic-finance-csrf-token-123456";
+  db.contactCiphertext = await encryptedContact("synthetic-client", {
+    businessName: "Synthetic client", firstName: "Sample", surname: "Client", email: "client@example.test", phone: "",
+    location: "", town: "", websiteUrl: "", sector: "", notes: "",
+  });
+  const userId = `synthetic-${role}`;
   db.sessionRow = {
-    token_hash: await sha(sessionToken), csrf_hash: await sha(csrfToken), user_id: `synthetic-${role}`,
+    token_hash: await sha(sessionToken), csrf_hash: await sha(csrfToken), user_id: userId,
     email: `${role}@example.test`, full_name: `Synthetic ${role}`, role, active: 1, commission_agreement_id: "",
+    ciphertext: await encryptedUser(userId, `${role}@example.test`, `Synthetic ${role}`),
     expires_at: Math.floor(Date.now() / 1000) + 3600,
   };
   return { db, sessionToken, csrfToken };
@@ -86,7 +136,7 @@ function request(path, { sessionToken, csrfToken, method = "POST", body = {}, or
     body: method === "GET" ? undefined : JSON.stringify(body),
   });
 }
-const env = db => ({ CRM_DB: db, ASSETS: { fetch: async () => new Response("asset") }, APP_ENV: "test" });
+const env = db => ({ CRM_DB: db, ASSETS: { fetch: async () => new Response("asset") }, APP_ENV: "test", ...piiEnv });
 
 
 test("owner can create a draft quote and the write is audited", async () => {
@@ -97,6 +147,11 @@ test("owner can create a draft quote and the write is audited", async () => {
   assert.equal(result.status, "draft");
   assert.match(result.quoteNumber, /^SUD-Q-\d{6}-/u);
   assert.equal(db.quotes[0].amount_cents, 350000);
+  assert.equal(db.quotes[0].description, "");
+  const quoteVault = db.vault.find(row => row[1] === "quote");
+  assert.ok(quoteVault);
+  assert.doesNotMatch(quoteVault[3], /Synthetic website package/u);
+  assert.equal(await decryptPii(piiEnv, { tenantId: "straight-up-digital", entityType: "quote", entityId: quoteVault[2] }, quoteVault[3]), JSON.stringify({ description: "Synthetic website package" }));
   assert.equal(db.audits.length, 1);
 });
 
@@ -117,7 +172,12 @@ test("recorded payment snapshots its commission basis but stays unverified and c
   assert.equal(result.commissionable, false);
   const saved = db.payments.at(-1);
   assert.equal(saved.payment_status, "unverified");
-  assert.equal(saved.vat_amount_cents, 500);
+  assert.equal(saved.reference, "");
+  assert.equal(saved.notes, "");
+  const paymentVault = db.vault.find(row => row[1] === "payment");
+  assert.ok(paymentVault);
+  assert.doesNotMatch(paymentVault[3], /synthetic-reference/u);
+  assert.equal(Reflect.get(saved, "vat_amount_cents"), 500);
   assert.equal(saved.pass_through_amount_cents, 200);
   assert.equal(saved.commission_item_type, "once_off");
   assert.equal(saved.commission_user_id, "synthetic-rep");
@@ -138,6 +198,36 @@ test("payment recording rejects overpayment, invalid dates, and mismatched conta
   assert.equal(response.status, 404);
   assert.equal(db.payments.length, 1);
   assert.equal(db.audits.length, 0);
+});
+
+test("concurrent payment entries cannot overfill an invoice or orphan PII/audit rows", async () => {
+  const { db, sessionToken, csrfToken } = await seed();
+  let releaseReads;
+  const readsReady = new Promise(resolve => { releaseReads = resolve; });
+  let balanceReads = 0;
+  db.balanceReadGate = async () => {
+    balanceReads += 1;
+    if (balanceReads === 2) releaseReads();
+    await readsReady;
+  };
+  const payment = {
+    contactId: "synthetic-client",
+    invoiceId: "synthetic-invoice",
+    amountCents: 5000,
+    paidOn: "2026-11-25",
+    method: "eft",
+    reference: "synthetic-reference",
+  };
+  const responses = await Promise.all([
+    worker.fetch(request("/api/admin/payments", { sessionToken, csrfToken, body: payment }), env(db)),
+    worker.fetch(request("/api/admin/payments", { sessionToken, csrfToken, body: payment }), env(db)),
+  ]);
+  assert.deepEqual(responses.map(response => response.status).sort(), [201, 409]);
+  const totalPaid = db.payments.filter(row => row.invoice_id === "synthetic-invoice"
+    && !["refunded", "reversed"].includes(row.payment_status)).reduce((sum, row) => sum + row.amount_cents, 0);
+  assert.equal(totalPaid, 7500);
+  assert.equal(db.vaultRecords.size, 1);
+  assert.equal(db.audits.length, 1);
 });
 
 test("recurring mark-paid follows local one-cycle month-end logic without creating a payment", async () => {
@@ -173,4 +263,23 @@ test("quote acceptance timestamp is persisted once and remains stable", async ()
   const repeat = await worker.fetch(request(`/api/admin/quotes/${quoteId}`, { sessionToken, csrfToken, method: "PATCH", body: { status: "accepted" } }), env(db));
   assert.equal(repeat.status, 200);
   assert.equal(db.quotes[0].accepted_at, firstAcceptedAt);
+});
+
+test("owner finance listing decrypts vault values and does not read finance text from plaintext columns", async () => {
+  const { db, sessionToken, csrfToken } = await seed();
+  db.invoices = [];
+  db.payments = [];
+  db.recurring = [];
+  db.projects = [];
+  const create = await worker.fetch(request("/api/admin/quotes", { sessionToken, csrfToken, body: { contactId: "synthetic-client", description: "Encrypted synthetic quote", amountCents: 5000 } }), env(db));
+  assert.equal(create.status, 201);
+  const response = await worker.fetch(request("/api/admin/finance", { sessionToken, csrfToken, method: "GET", body: undefined }), env(db));
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.quotes[0].description, "Encrypted synthetic quote");
+  assert.equal(body.quotes[0].business_name, "Synthetic client");
+  assert.doesNotMatch(JSON.stringify(body), /ciphertext|Encrypted synthetic quote.*enc:v2/u);
+  const query = db.calls.find(call => call.kind === "all" && call.sql.includes("FROM crm_quotes q"));
+  assert.ok(query);
+  assert.doesNotMatch(query.sql, /q\.description|c\.business_name/u);
 });

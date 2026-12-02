@@ -1,6 +1,6 @@
 # Website and CRM PII encryption: rollout status
 
-**Updated:** 1 December 2026. This note separates completed schema/key work from application paths that remain unsafe. It is not a production-readiness certificate or legal opinion.
+**Updated:** 2 December 2026. This note separates completed schema/key work from application paths that remain unsafe. It is not a production-readiness certificate or legal opinion.
 
 ## Current production status
 
@@ -8,8 +8,10 @@
 - The CRM Worker is deployed at `https://crm.straightupdigital.co.za`. The last read-only checks returned HTTP 200 for health and `complete:false, configured:false` for setup. No owner account or `CRM_OWNER_SETUP_SECRET` is configured.
 - Independent production encryption and lookup keyrings are installed on the website and CRM Workers. Their active key IDs are `enc-prod-20261201` and `lookup-prod-20261201`. Secret values are not in this file or Git. A protected recovery archive exists outside the repository; its locator and recovery material belong in the private operations record, not public source control.
 - Website intake writes new D1 enquiry data with the legacy plaintext PII columns blank, an authenticated encrypted payload in `crm_pii_vault`, and a keyed HMAC external identifier. Website Firestore enquiry copies and report payloads are encrypted by their storage adapter. Online report publication is disabled in production.
-- The CRM's other API paths are not fully protected. Source review found plaintext or insufficiently reviewed handling for user identity, contact identity and notes, activity summaries/outcomes, finance free text, assignment reasons, commission details, and audit/report fields. The vault schema alone does not protect these routes.
-- A production fail-closed API gate has been added to `launch-cleanup`. Unless `CRM_PII_RELEASE_READY` is exactly `true`, production APIs return HTTP 503 except for health and setup-status diagnostics. Wrangler sets the production variable to `false`. This safety change is **not yet deployed**. Do not deploy an unreviewed candidate or turn the gate on; update the gate only after every path is protected and synthetic verification passes.
+- The last deployment recorded in the production review is version `2a9fd1bb-097c-4cac-b677-2b9cbc4910a5`. Read-only checks on 2 December returned HTTP 200 from `/api/health`, `{"complete":false,"configured":false}` from `/api/setup/status`, and HTTP 503 from `/api/contacts`. The current local changes have not been deployed. The owner setup secret and owner account remain absent.
+- The deployed CRM code encrypts user profiles, contact identities/notes, activity text, and finance descriptions/references/notes/project free text in the PII vault. Login uses keyed email lookups; ordinary identity columns remain non-plaintext. Enquiry conversion is owner-only and writes encrypted contact/activity payloads with lookup hashes. Assignment reasons are fixed non-PII choices, and commission references/notes are not copied into plaintext ledger columns.
+- The production review records the marketing Worker's `CRM_DB` binding as active, and the root Wrangler configuration includes that binding. No production enquiry has been submitted; a production intake and its email/Firestore side effects have not been verified. The API gate must remain closed until the website-to-CRM intake and owner workflow are approved and exercised.
+- Audit/report-file data workflows are not implemented in the CRM Worker. Keep those routes unavailable; the vault schema by itself does not protect historical records or any future report/export path.
 
 ## Completed and verified work
 
@@ -17,7 +19,7 @@
 - An encrypted pre-migration production D1 snapshot was restore-verified in memory. Keep all backup copies intact; automated backup expiry/retention controls have not been verified.
 - Test Worker enrollment, login, invitations, password resets, scrypt re-enrollment, replay rejection, authorized synthetic enquiry decryption, and role checks passed using synthetic records only. Test Worker URLs are disabled after testing.
 - `cloudflare/storage.ts` encrypts Firestore enquiry/report payloads and fails closed on missing, corrupt or undecryptable payloads rather than silently omitting a record. The website-to-D1 intake path is covered by synthetic assertions for blank legacy PII columns, an encrypted envelope, keyed identity, and no plaintext fallback.
-- Before adding the production API gate and online-only copy tests, local verification passed `npm.cmd test` (141/141), `npm.cmd run check:worker`, and `npm.cmd run crm:dry-run`. Re-run all checks after current changes; the final result must be recorded before merging.
+- Current local verification passed `npm.cmd test` (173/173), `npm.cmd run check:worker`, `npm.cmd run check` (0 errors; 0 hints), `npm.cmd run crm:dry-run`, and `npm.cmd run worker:dry-run`. These are code/build checks with synthetic data; they do not prove a production intake, owner login, restore, or legal release.
 
 ## Non-destructive historical-data hold
 
@@ -29,11 +31,11 @@
 
 ## Required remaining release gates
 
-1. Encrypt every PII-bearing CRM field before storage or keep the responsible route unavailable. Cover both write and read/export/report paths. Prioritize user email/name and login, contact identity/notes, activity text, finance descriptions/references/notes/project fields, assignment reasons, commissions, and audit/report payloads.
-2. Add synthetic tests for ciphertext at rest, authorized decrypt, missing/wrong/corrupt-key failures, role/tenant scoping, no partial decrypted page, and PII-free logs/errors. Do not use real customer or representative records.
-3. Keep `CRM_PII_RELEASE_READY=false`. Deploy the API hold only from an inspected, fully tested release candidate. Before the gate is enabled, demonstrate all relevant authenticated routes with synthetic records and perform aggregate-only production checks.
+1. Keep future audit/report/import/export routes unavailable until they have equivalent encryption, scoped reads, retention/deletion, and synthetic tests.
+2. Expand synthetic verification to cover the full production D1 path, key rotation, role/tenant scoping, partial-page failure, and PII-free logs/errors. Do not use real customer or representative records.
+3. Keep `CRM_PII_RELEASE_READY=false`. Before enabling the gate, exercise website intake, enquiry conversion, authenticated owner/representative workflows, and recovery on the approved synthetic D1; perform aggregate-only production checks.
 4. Run a Firestore persistence and CRM-sync exercise in an isolated non-production project with test credentials. No production historical records may be used for that exercise.
-5. Configure the one-time owner setup secret only after all code gates pass. The owner chooses their own name, work email and password and enters them through the HTTPS setup flow. Never invent, request, or store the password in chat, Git, or this file. Do not invite representatives until owner setup and agreement workflows are verified.
+5. Configure the one-time owner setup secret only after all code and privacy gates pass. The owner chooses their own name, work email and password and enters them through the HTTPS setup flow. Never invent, request, or store the secret/password in chat, Git, or this file. Do not invite representatives until owner setup and each representative's signed commission agreement are verified.
 6. Verify persistence-failure monitoring and recovery: website email acknowledgement can still occur if durable storage fails, so an email may arrive without a CRM copy.
 7. Review POPIA cross-border safeguards, records-management requirements and the final retention schedule with the responsible owner/adviser. Production Firestore region and the mailbox's processing location have not been verified for this note; do not claim South African-only storage.
 

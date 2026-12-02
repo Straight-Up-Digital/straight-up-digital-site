@@ -33,10 +33,10 @@ export async function clearPaymentApi(request: Request, session: PaymentSession,
   if (!body || typeof body !== "object" || Array.isArray(body) || Object.keys(body).length !== 0) return fail(400, "No payment details may be changed during clearing");
 
   const payment = await db.prepare(`SELECT id,contact_id,invoice_id,amount_cents,vat_amount_cents,pass_through_amount_cents,
-      payment_status,cleared_at,reference,commission_item_type,commission_user_id,commission_source_tier,commission_source_type
+      payment_status,cleared_at,commission_item_type,commission_user_id,commission_source_tier,commission_source_type
     FROM crm_payments WHERE tenant_id=? AND id=?`).bind(TENANT, paymentId).first<{
       id: string; contact_id: string; invoice_id: string | null; amount_cents: number; vat_amount_cents: number; pass_through_amount_cents: number;
-      payment_status: string; cleared_at: string; reference: string; commission_item_type: string; commission_user_id: string;
+      payment_status: string; cleared_at: string; commission_item_type: string; commission_user_id: string;
       commission_source_tier: string; commission_source_type: string;
     }>();
   if (!payment) return fail(404, "Payment not found");
@@ -54,7 +54,6 @@ export async function clearPaymentApi(request: Request, session: PaymentSession,
   let commissionId = "";
   let commissionCreated = false;
   let commissionReason = itemType ? "verified_agreement_required" : "commission_item_not_selected";
-  let agreementReference = "";
   let auditConversionId: string | null = null;
   let auditConversionDays: number | null = null;
 
@@ -64,19 +63,18 @@ export async function clearPaymentApi(request: Request, session: PaymentSession,
       .bind(TENANT, payment.id, payment.commission_user_id, itemType).first<{ id: string; commission_amount_cents: number }>();
     if (existing) return ok({ ok: true, paymentStatus: "cleared", commissionCreated: false, commissionId: existing.id, commissionCents: existing.commission_amount_cents, idempotent: true });
 
-    const agreementRow = await db.prepare(`SELECT a.id,a.user_id,a.agreement_reference,a.agreement_version,a.verified_at,a.verified_by_user_id,
+    const agreementRow = await db.prepare(`SELECT a.id,a.user_id,a.agreement_version,a.verified_at,a.verified_by_user_id,
         a.effective_from,a.effective_to,a.active,a.terms_json
       FROM crm_commission_agreements a JOIN crm_users u ON u.tenant_id=a.tenant_id AND u.id=a.user_id
-      WHERE a.tenant_id=? AND a.user_id=? AND u.role='consultant' AND u.active=1 AND u.commission_agreement_id=a.id
+      WHERE a.tenant_id=? AND a.user_id=? AND u.role='consultant' AND u.active=1
         AND a.active=1 AND a.verified_at<>'' AND a.verified_by_user_id<>''
         AND a.effective_from<=? AND (a.effective_to='' OR a.effective_to>=?)
       ORDER BY a.effective_from DESC,a.created_at DESC LIMIT 1`)
       .bind(TENANT, payment.commission_user_id, clearedAt.slice(0, 10), clearedAt.slice(0, 10)).first<{
-        id: string; user_id: string; agreement_reference: string; agreement_version: string; verified_at: string; verified_by_user_id: string;
+        id: string; user_id: string; agreement_version: string; verified_at: string; verified_by_user_id: string;
         effective_from: string; effective_to: string; active: number; terms_json: string;
       }>();
     if (agreementRow) {
-      agreementReference = agreementRow.agreement_reference;
       const terms = parseTerms(agreementRow.terms_json);
       if (!terms) commissionReason = "invalid_agreement_terms";
       else {
@@ -145,9 +143,9 @@ export async function clearPaymentApi(request: Request, session: PaymentSession,
       SELECT ?,?,?,?,?,?,?,'ZAR','owed',?,?,'','',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'',?
       WHERE EXISTS (SELECT 1 FROM crm_payments WHERE tenant_id=? AND id=? AND payment_status='cleared' AND cleared_at=?)`)
       .bind(TENANT, commissionId, payment.commission_user_id, payment.contact_id, payment.commission_source_type, payment.id,
-        r.commissionCents, agreementReference, clearedAt, session.user.id, now, now, itemType, payment.commission_source_tier,
+        r.commissionCents, "", clearedAt, session.user.id, now, now, itemType, payment.commission_source_tier,
         r.rateBps, r.sourceMultiplierBps, r.netCollectedCents, payment.vat_amount_cents, payment.pass_through_amount_cents,
-        r.auditBonusCents, r.agreementId, r.agreementVersion, payment.id, payment.reference || "", r.payoutDueOn, r.clawbackUntil,
+        r.auditBonusCents, r.agreementId, r.agreementVersion, payment.id, "", r.payoutDueOn, r.clawbackUntil,
         r.auditConversionId || "", TENANT, payment.id, clearedAt));
   }
   const action = commissionCreated ? (isAlreadyCleared ? "payment.commission_reconciled" : "payment.cleared_commission_created") : "payment.cleared";

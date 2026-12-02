@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import worker from "../crm-worker/src/index.ts";
 import { encryptPii } from "../shared/pii-vault.mts";
+import { encryptedUser } from "./crm-pii-test-helpers.mjs";
 
 const hex = bytes => [...new Uint8Array(bytes)].map(x => x.toString(16).padStart(2, "0")).join("");
 const sha = async value => hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)));
@@ -12,13 +13,21 @@ class EnquiryD1 {
   users = [{ id: "rep-a", active: 1, role: "consultant" }, { id: "rep-inactive", active: 0, role: "consultant" }, { id: "owner-a", active: 1, role: "owner" }];
   enquiry = { id: "synthetic-enquiry", linked_contact_id: "synthetic-contact", assigned_user_id: "" };
   enquiryRows = [];
+  contacts = [];
+  activities = [];
+  vault = new Map();
+  lookupRows = [];
   contact = { id: "synthetic-contact", assigned_user_id: "", lead_source_tier: "unknown" };
   history = [];
   audits = [];
   prepare(sql) {
     const db = this; let values = [];
     return {
-      bind(...args) { values = args; return this; },
+      bind(...args) {
+        values = args;
+        assert.equal((sql.match(/\?/gu) || []).length, args.length, `SQL bind count mismatch: ${sql}`);
+        return this;
+      },
       async first() {
         db.calls.push({ sql, values: [...values], kind: "first" });
         if (sql.includes("FROM crm_sessions s JOIN crm_users")) {
@@ -27,17 +36,35 @@ class EnquiryD1 {
         }
         if (sql.includes("FROM crm_users WHERE tenant_id=? AND id=? AND role='consultant' AND active=1")) return db.users.find(x => x.id === values[1] && x.active === 1 && x.role === "consultant") || null;
         if (sql.includes("FROM crm_website_enquiries WHERE tenant_id=? AND id=?")) return db.enquiry?.id === values[1] ? { ...db.enquiry } : null;
+        if (sql.includes("FROM crm_website_enquiries e LEFT JOIN crm_pii_vault")) return db.enquiry?.id === values[1] ? { ...db.enquiry } : null;
+        if (sql.includes("FROM crm_pii_lookup_hashes")) return db.lookupRows.find(row => row.identity_type === values[1] && row.key_id === values[2] && row.lookup_hmac === values[3]) || null;
         if (sql.includes("FROM crm_contacts WHERE tenant_id=? AND id=?")) return db.contact?.id === values[1] ? { id: db.contact.id } : null;
         return null;
       },
       async all() {
         db.calls.push({ sql, values: [...values], kind: "all" });
-        if (sql.includes("FROM crm_website_enquiries e JOIN crm_pii_vault")) return { results: db.enquiryRows };
+        if (sql.includes("FROM crm_website_enquiries e") && sql.includes("crm_pii_vault")) return { results: db.enquiryRows };
         return { results: [] };
       },
       async run() {
         db.calls.push({ sql, values: [...values], kind: "run" });
-        if (sql.startsWith("UPDATE crm_website_enquiries SET")) {
+        if (sql.startsWith("INSERT INTO crm_contacts")) {
+          const [tenant, id] = values;
+          db.contacts.push({ tenant, id, business_name: "", email: "", phone: "", source: "website_inbound" });
+        } else if (sql.includes("INSERT INTO crm_pii_vault")) {
+          const entityType = sql.includes(",'contact',") ? "contact" : "activity";
+          const [tenant, entityId, ciphertext] = values;
+          db.vault.set(`${tenant}:${entityType}:${entityId}`, ciphertext);
+        } else if (sql.includes("INSERT INTO crm_pii_lookup_hashes")) {
+          const [tenant, entityId, identity_type, key_id, lookup_hmac] = values;
+          const entityType = "contact";
+          db.lookupRows.push({ tenant, entityType, entityId, identity_type, key_id, lookup_hmac });
+        } else if (sql.startsWith("INSERT INTO crm_activities")) {
+          db.activities.push(values);
+        } else if (sql.startsWith("UPDATE crm_website_enquiries SET linked_contact_id")) {
+          if (!db.enquiry || db.enquiry.id !== values[2] || db.enquiry.linked_contact_id) return { success: true, meta: { changes: 0 } };
+          db.enquiry.linked_contact_id = values[0];
+        } else if (sql.startsWith("UPDATE crm_website_enquiries SET")) {
           if (!db.enquiry || db.enquiry.id !== values[2]) return { success: true, meta: { changes: 0 } };
           db.enquiry.assigned_user_id = values[0];
         } else if (sql.startsWith("UPDATE crm_contacts SET")) {
@@ -61,7 +88,7 @@ async function seed(role = "owner") {
   const db = new EnquiryD1();
   const sessionToken = "synthetic-enquiry-session-token";
   const csrfToken = "synthetic-enquiry-csrf-token-123456";
-  db.sessionRow = { token_hash: await sha(sessionToken), csrf_hash: await sha(csrfToken), user_id: `${role}-a`, email: `${role}@example.test`, full_name: `Synthetic ${role}`, role, active: 1, commission_agreement_id: "", expires_at: Math.floor(Date.now() / 1000) + 3600 };
+  db.sessionRow = { token_hash: await sha(sessionToken), csrf_hash: await sha(csrfToken), user_id: `${role}-a`, email: `${role}@example.test`, full_name: `Synthetic ${role}`, role, active: 1, commission_agreement_id: "", ciphertext: await encryptedUser(`${role}-a`, `${role}@example.test`, `Synthetic ${role}`), expires_at: Math.floor(Date.now() / 1000) + 3600 };
   return { db, sessionToken, csrfToken };
 }
 function post(path, { sessionToken, csrfToken, body, method = "POST" }) {
@@ -90,6 +117,30 @@ test("authenticated CRM enquiry listing decrypts only the vault payload and omit
   assert.doesNotMatch(query.sql, /e\.email|e\.contact_name|e\.message/u);
 });
 
+test("owner converts an encrypted enquiry into a contact without plaintext identity fields", async () => {
+  const { db, sessionToken, csrfToken } = await seed();
+  const id = "synthetic-convert-enquiry";
+  const payload = { businessName: "Synthetic Business", contactName: "Sample Person", email: "sample@example.test", phone: "021 555 0199", message: "Please call about a synthetic website project", serviceInterest: "Website", websiteUrl: "https://example.test/" };
+  db.enquiry.id = id;
+  db.enquiry.linked_contact_id = "";
+  db.enquiry.ciphertext = await encryptPii(piiEnv, { tenantId: "straight-up-digital", entityType: "website_enquiry", entityId: id }, JSON.stringify(payload));
+  const response = await worker.fetch(post(`/api/admin/enquiries/${id}/convert`, { sessionToken, csrfToken, body: {} }), env(db));
+  assert.equal(response.status, 201);
+  const result = await response.json();
+  assert.equal(db.enquiry.linked_contact_id, result.contactId);
+  assert.equal(db.contacts.length, 1);
+  assert.equal(db.contacts[0].business_name, "");
+  assert.equal(db.contacts[0].email, "");
+  assert.equal(db.contacts[0].phone, "");
+  assert.ok(db.vault.has(`straight-up-digital:contact:${result.contactId}`));
+  assert.ok(db.vault.has(`straight-up-digital:activity:${db.activities.length ? db.activities[0][1] : ""}`));
+  assert.equal(db.lookupRows.filter(row => row.entityType === "contact").length, 2);
+  const again = await worker.fetch(post(`/api/admin/enquiries/${id}/convert`, { sessionToken, csrfToken, body: {} }), env(db));
+  assert.equal(again.status, 200);
+  assert.deepEqual(await again.json(), { ok: true, contactId: result.contactId, idempotent: true });
+  assert.equal(db.contacts.length, 1);
+});
+
 test("CRM enquiry display fails closed when decryption keys are missing or ciphertext is corrupt", async () => {
   const { db, sessionToken } = await seed();
   const id = "synthetic-enquiry-fail-closed";
@@ -106,7 +157,7 @@ test("CRM enquiry display fails closed when decryption keys are missing or ciphe
 
 test("owner assigns a website enquiry to an active consultant and synchronizes its contact and explicit tier", async () => {
   const { db, sessionToken, csrfToken } = await seed();
-  const response = await worker.fetch(post("/api/admin/enquiries/synthetic-enquiry/assign", { sessionToken, csrfToken, body: { userId: "rep-a", leadSourceTier: "tier3", reason: "Synthetic assignment" } }), env(db));
+  const response = await worker.fetch(post("/api/admin/enquiries/synthetic-enquiry/assign", { sessionToken, csrfToken, body: { userId: "rep-a", leadSourceTier: "tier3", reason: "owner_review" } }), env(db));
   assert.equal(response.status, 200);
   const result = await response.json();
   assert.equal(result.assignedUserId, "rep-a");

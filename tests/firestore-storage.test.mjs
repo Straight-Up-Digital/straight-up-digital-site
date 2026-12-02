@@ -239,6 +239,37 @@ test("expiry cleanup issues bounded Firestore queries and deletes only returned 
   assert.equal(commits[0][0].delete.endsWith("client_audit_reports/expired-1"), true);
 });
 
+test("expiry cleanup drains more than one bounded batch in a single run", async () => {
+  const remaining = Array.from({ length: 451 }, (_, index) => `expired-${index}`);
+  const queries = [];
+  const commits = [];
+  const { store } = await makeStore(async (url, init) => {
+    if (url.pathname.endsWith("/documents:runQuery")) {
+      const query = JSON.parse(String(init.body)).structuredQuery;
+      queries.push(query);
+      return Response.json(remaining.slice(0, query.limit).map(id => ({
+        document: { name: `projects/sud-test/databases/(default)/documents/client_audit_reports/${id}` },
+      })));
+    }
+    if (url.pathname.endsWith("/documents:commit")) {
+      const writes = JSON.parse(String(init.body)).writes;
+      commits.push(writes);
+      for (const write of writes) {
+        const id = write.delete.split("/").at(-1);
+        const index = remaining.indexOf(id);
+        if (index >= 0) remaining.splice(index, 1);
+      }
+      return Response.json({ writeResults: writes.map(() => ({})) });
+    }
+    throw new Error("unexpected_firestore_method");
+  });
+  assert.equal(await store.deleteExpiredReports("2026-11-16T12:00:00.000Z"), 451);
+  assert.equal(queries.length, 2);
+  assert.deepEqual(commits.map(batch => batch.length), [450, 1]);
+  assert.equal(remaining.length, 0);
+  assert.ok(queries.every(query => query.limit <= 450));
+});
+
 test("missing Firestore configuration fails closed and API errors do not expose response bodies", async () => {
   const unconfigured = new FirestoreDataStore({});
   await assert.rejects(() => unconfigured.deleteExpiredReports("2026-11-16T00:00:00.000Z"), FirestoreError);

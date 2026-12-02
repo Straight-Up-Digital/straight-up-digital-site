@@ -244,12 +244,19 @@ export class FirestoreDataStore implements PrivateDataStore {
   }
 
   private async deleteExpired(collection: string, field: string, value: FirestoreValue): Promise<number> {
-    const documents = await queryDocuments(this.client(), collection, field, value, 450);
-    if (!documents.length) return 0;
-    const names = documents.map((document) => document.name).filter((name): name is string => typeof name === "string");
-    if (!names.length) return 0;
-    await this.client().commit(names.map((name) => ({ delete: name })));
-    return names.length;
+    const batchSize = 450;
+    const maxBatchesPerRun = 10;
+    let deleted = 0;
+    for (let batch = 0; batch < maxBatchesPerRun; batch += 1) {
+      const documents = await queryDocuments(this.client(), collection, field, value, batchSize);
+      if (!documents.length) break;
+      const names = documents.map((document) => document.name).filter((name): name is string => typeof name === "string");
+      if (!names.length) break;
+      await this.client().commit(names.map((name) => ({ delete: name })));
+      deleted += names.length;
+      if (names.length < batchSize) break;
+    }
+    return deleted;
   }
 }
 

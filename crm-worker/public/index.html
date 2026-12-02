@@ -34,7 +34,7 @@
   <script>
     const q=s=>document.querySelector(s),csrfKey='sud-csrf';let me=null,tab='overview';
     function csrf(){return document.cookie.split('; ').find(x=>x.startsWith(csrfKey+'='))?.slice(csrfKey.length+1)||''}
-    async function api(path,opts={}){const headers={'content-type':'application/json',...(opts.headers||{})};if(opts.method&&opts.method!=='GET')headers['X-CSRF-Token']=csrf();const r=await fetch('/api'+path,{credentials:'same-origin',cache:'no-store',...opts,headers});let data={};try{data=await r.json()}catch{}if(!r.ok)throw Error(data.error||'Request failed');return data}
+    async function api(path,opts={}){const headers={'content-type':'application/json',...(opts.headers||{})};if(opts.method&&opts.method!=='GET')headers['X-CSRF-Token']=csrf();const r=await fetch('/api'+path,{credentials:'same-origin',cache:'no-store',...opts,headers});let data={};try{data=await r.json()}catch{}if(!r.ok)throw Error(data.error||'Request failed');if(path==='/contacts'&&tab==='leads')window.crmContactPage=data;if(path==='/dashboard')window.crmDashboardData=data;return data}
     function esc(x){return String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
     function table(rows,cols){if(!rows?.length)return '<p class="muted">Nothing to show yet.</p>';return '<div class="tablewrap"><table><thead><tr>'+cols.map(([k,l])=>'<th>'+l+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+cols.map(([k])=>'<td>'+esc(r[k])+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'}
     async function render(){const c=q('#content');try{
@@ -65,9 +65,14 @@
     async function start(){try{me=await api('/me');q('#login').classList.add('hidden');q('#app').classList.remove('hidden');q('#who').textContent=me.user.name+' · '+me.user.role;q('[data-tab="team"]').classList.toggle('hidden',me.user.role!=='owner');render()}catch{q('#login').classList.remove('hidden');q('#app').classList.add('hidden')}}
     q('#loginForm').addEventListener('submit',async e=>{e.preventDefault();q('#loginError').textContent='';try{await api('/login',{method:'POST',body:JSON.stringify({email:q('#email').value,password:q('#password').value})});await start()}catch(e){q('#loginError').textContent=e.message}});
     document.addEventListener('submit',async e=>{const form=e.target;if(!(form instanceof HTMLFormElement))return;const isUpdate=form.matches('[data-contact-update]'),isActivity=form.matches('[data-activity-form]');if(!isUpdate&&!isActivity)return;e.preventDefault();const error=form.querySelector('[data-form-error]'),button=form.querySelector('button[type="submit"]');error.textContent='';button.disabled=true;try{const id=encodeURIComponent(form.dataset.id||'');if(isUpdate){await api('/contacts/'+id,{method:'PATCH',body:JSON.stringify({pipeline_stage:form.elements.pipeline_stage.value,next_follow_up_date:form.elements.next_follow_up_date.value})})}else{await api('/contacts/'+id+'/activities',{method:'POST',body:JSON.stringify({eventType:form.elements.eventType.value,channel:form.elements.channel.value,direction:'outbound',summary:form.elements.summary.value,outcome:form.elements.outcome.value})})}await render()}catch(err){error.textContent=err.message;button.disabled=false}});
-    q('#logout').addEventListener('click',async()=>{try{await api('/logout',{method:'POST',body:'{}'})}catch{}location.reload()});document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>{tab=b.dataset.tab;document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('active',x===b));render()}));start();
+    q('#logout').addEventListener('click',async()=>{try{await api('/logout',{method:'POST',body:'{}'})}catch{}location.reload()});document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>{tab=b.dataset.tab;document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('active',x===b));render()}));document.addEventListener('DOMContentLoaded',start,{once:true});
   </script>
+  <script src="/contact-pages.js" defer></script>
+  <script src="/dashboard-insights.js" defer></script>
   <script src="/finance.js" defer></script>
   <script src="/owner-enquiries.js" defer></script>
+  <script src="/owner-leads.js" defer></script>
+  <script src="/owner-agreements.js" defer></script>
+  <script src="/leads-pagination.js" defer></script>
 </body>
 </html>

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import worker from "../crm-worker/src/index.ts";
+import { encryptedUser, piiEnv } from "./crm-pii-test-helpers.mjs";
 
 const hex = bytes => [...new Uint8Array(bytes)].map(x => x.toString(16).padStart(2, "0")).join("");
 const sha = async value => hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)));
@@ -53,7 +54,7 @@ class ClearD1 {
           const [tenant, userId, dateFrom, dateTo] = values;
           const a = db.agreement, u = db.user;
           return a && u && tenant === "straight-up-digital" && a.user_id === userId && u.id === userId && u.active === 1
-            && u.role === "consultant" && u.commission_agreement_id === a.id && a.active === 1 && a.verified_at && a.verified_by_user_id
+            && u.role === "consultant" && a.active === 1 && a.verified_at && a.verified_by_user_id
             && a.effective_from <= dateFrom && (!a.effective_to || a.effective_to >= dateTo) ? { ...a } : null;
         }
         if (sql.includes("FROM crm_invoices i JOIN crm_quotes q")) {
@@ -123,15 +124,17 @@ async function setup(role = "owner") {
   const db = new ClearD1();
   const sessionToken = "synthetic-clear-session-1234567890";
   const csrfToken = "synthetic-clear-csrf-token-1234567890";
+  const userId = role === "owner" ? "synthetic-owner" : "synthetic-rep";
   db.sessionRow = {
-    token_hash: await sha(sessionToken), csrf_hash: await sha(csrfToken), user_id: role === "owner" ? "synthetic-owner" : "synthetic-rep",
+    token_hash: await sha(sessionToken), csrf_hash: await sha(csrfToken), user_id: userId,
     email: `${role}@example.test`, full_name: `Synthetic ${role}`, role, active: 1, commission_agreement_id: "",
+    ciphertext: await encryptedUser(userId, `${role}@example.test`, `Synthetic ${role}`),
     expires_at: Math.floor(Date.now() / 1000) + 3600,
   };
   const request = (id = db.payment.id) => new Request(`https://crm.example.test/api/admin/payments/${id}/clear`, {
     method: "POST", headers: { Origin: "https://crm.example.test", "Content-Type": "application/json", Cookie: `__Host-sud-crm=${sessionToken}; sud-csrf=${csrfToken}`, "X-CSRF-Token": csrfToken }, body: "{}",
   });
-  const env = { CRM_DB: db, ASSETS: { fetch: async () => new Response("asset") }, APP_ENV: "test" };
+  const env = { CRM_DB: db, ASSETS: { fetch: async () => new Response("asset") }, APP_ENV: "test", ...piiEnv };
   return { db, request, env };
 }
 
@@ -198,6 +201,24 @@ test("missing verified agreement still records cleared funds but creates no comm
   assert.equal(result.commissionReason, "verified_agreement_required");
   assert.equal(db.commissions.length, 0);
   assert.equal(db.payment.payment_status, "cleared");
+});
+
+test("historical payment uses the agreement effective on its cleared date, not the current agreement pointer", async () => {
+  const { db, request, env } = await setup();
+  db.payment.payment_status = "cleared";
+  db.payment.cleared_at = "2026-11-20T12:00:00.000Z";
+  db.user.commission_agreement_id = "synthetic-current-agreement";
+  db.agreement = {
+    ...db.agreement, id: "synthetic-historical-agreement", agreement_version: "synthetic-v1",
+    effective_from: "2026-01-01", effective_to: "2026-12-31",
+    terms_json: JSON.stringify({ ...terms, once_off_bps: 2000, audit_conversion_bonus_cents: 0 }),
+  };
+  const response = await worker.fetch(request(), env);
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.equal(result.commissionCreated, true);
+  assert.equal(result.commissionCents, 26000);
+  assert.equal(db.commissions[0].agreement_id, "synthetic-historical-agreement");
 });
 
 test("representatives cannot clear payments or create ledger entries", async () => {
