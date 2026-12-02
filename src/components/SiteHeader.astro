@@ -7,11 +7,11 @@ const brandImg = "/brand/logo-horizontal-dark.png";
 
 <header class="site-header" data-scroll-state="visible">
   <div class="container site-header__inner">
-    <a class="brand" href="/" aria-label="Straight Up Digital — home">
+    <a class="brand" href="/" aria-label="Straight Up Digital home">
       <img
         src={brandImg}
-        width="1800"
-        height="440"
+        width="1680"
+        height="500"
         alt="Straight Up Digital"
       />
     </a>
@@ -20,13 +20,22 @@ const brandImg = "/brand/logo-horizontal-dark.png";
       <ul>
         {
           primaryNav.map((item) => (
-            <li>
+            <li class={item.children ? "has-sub" : undefined}>
               <a
                 href={item.href}
                 aria-current={isCurrent(pathname, item.href) ? "page" : undefined}
+                aria-haspopup={item.children ? "true" : undefined}
               >
                 {item.label}
+                {item.children && <svg class="sub-caret" viewBox="0 0 10 6" aria-hidden="true"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" /></svg>}
               </a>
+              {item.children && (
+                <ul class="subnav">
+                  {item.children.map((child) => (
+                    <li><a href={child.href}>{child.label}</a></li>
+                  ))}
+                </ul>
+              )}
             </li>
           ))
         }
@@ -34,7 +43,7 @@ const brandImg = "/brand/logo-horizontal-dark.png";
     </nav>
 
     <a class="btn btn--primary header-cta" href="/digital-audit#request">
-      Request your audit
+      Get your free audit
     </a>
 
     <button
@@ -42,9 +51,10 @@ const brandImg = "/brand/logo-horizontal-dark.png";
       type="button"
       aria-expanded="false"
       aria-controls="mobile-nav"
+      aria-label="Open site menu"
       data-nav-toggle
     >
-      <span class="visually-hidden">Open menu</span>
+      <span class="visually-hidden">Open site menu</span>
       <svg class="nav-toggle__open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
         <path d="M3 7h18M3 12h18M3 17h18"></path>
       </svg>
@@ -65,8 +75,8 @@ const brandImg = "/brand/logo-horizontal-dark.png";
   data-mobile-nav
 >
   <div class="mobile-nav__top">
-    <a class="brand" href="/" aria-label="Straight Up Digital — home">
-      <img src={brandImg} width="1800" height="440" alt="Straight Up Digital" />
+    <a class="brand" href="/" aria-label="Straight Up Digital home">
+      <img src={brandImg} width="1680" height="500" alt="Straight Up Digital" />
     </a>
     <button class="nav-toggle" type="button" data-nav-close aria-label="Close menu">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
@@ -77,12 +87,12 @@ const brandImg = "/brand/logo-horizontal-dark.png";
 
   <div class="mobile-nav__body">
     <a class="btn btn--primary mobile-nav__cta" href="/digital-audit#request">
-      Request your digital audit
+      Get your free audit
     </a>
 
     <nav class="mobile-nav__links" aria-label="Mobile">
       {
-        primaryNav.map((item) => (
+        primaryNav.flatMap((item) => [item, ...(item.children ?? [])]).map((item) => (
           <a
             href={item.href}
             aria-current={isCurrent(pathname, item.href) ? "page" : undefined}
@@ -212,7 +222,7 @@ const brandImg = "/brand/logo-horizontal-dark.png";
       }
     });
 
-    const desktop = window.matchMedia("(min-width: 1081px)");
+    const desktop = window.matchMedia("(min-width: 961px)");
     desktop.addEventListener("change", (event) => {
       if (event.matches && panel.dataset.open === "true") close(false);
     });

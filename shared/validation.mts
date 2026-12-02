@@ -6,6 +6,8 @@
  * unless it passes here.
  */
 
+import { enquiryServiceOptionSet } from "./enquiry-service-options.mts";
+
 export interface RawEnquiry {
   name?: unknown;
   business_name?: unknown;
@@ -52,7 +54,6 @@ const MAX = {
   website: 300,
   email: 200,
   phone: 40,
-  service: 120,
   message: 2000,
   source: 200,
 };
@@ -130,8 +131,8 @@ export function validateEnquiry(raw: RawEnquiry): ValidationResult {
   }
 
   if (!service) errors.service_of_interest = "Choose a service of interest.";
-  if (service.length > MAX.service) {
-    errors.service_of_interest = "Service of interest is too long.";
+  else if (!enquiryServiceOptionSet.has(service)) {
+    errors.service_of_interest = "Choose a service from the list.";
   }
 
   if (formType === "contact" && message.length < 10) {

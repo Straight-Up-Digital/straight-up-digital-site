@@ -12,9 +12,9 @@ const description =
   canonicalPath="/privacy"
 >
   <section class="legal">
-        <div class="container legal__inner">
-          <h1>Privacy notice</h1>
-          <p class="legal__meta">Version 1.2 · Last updated 25 November 2026</p>
+    <div class="container legal__inner">
+      <h1>Privacy notice</h1>
+      <p class="legal__meta">Version 1.3 · Last updated 1 December 2026</p>
 
       <div class="prose">
         <p>
@@ -26,9 +26,9 @@ const description =
 
         <h2>1. Who is responsible</h2>
         <p>
-          <strong>{ownerSupplied.legalEntity}</strong> operates from
-          {contact.address}. Straight Up Digital is not
-          described here as a registered company.
+          <strong>{ownerSupplied.legalEntity}</strong> operates online and
+          serves clients across South Africa. Straight Up Digital is not
+          described here as a registered company and has no walk-in store.
         </p>
         <p>
           Privacy questions and requests can be sent to{" "}
@@ -83,19 +83,18 @@ const description =
             global edge locations, including outside South Africa.
           </li>
           <li>
-            <strong>Google Cloud Firestore</strong> — the accepted enquiry and
-            private report records are stored in the production database region in
-            Johannesburg, South Africa (<code>africa-south1</code>). The owner can
-            retrieve an enquiry into the private local CRM; after successful
-            import, the temporary Firestore queue copy is deleted. Rate-limit
-            records are short-lived and are used to reduce form abuse.
+            <strong>Google Cloud Firestore</strong> stores encrypted enquiry copies
+            and, when enabled, encrypted customer-report payloads in a private
+            project. The deployed Firestore region has not been verified for this
+            notice, so we do not claim that these copies remain in South Africa.
+            Rate-limit records are short-lived and help reduce form abuse.
           </li>
           <li>
             <strong>Zoho Mail</strong> — receives enquiry notifications at
-            straightupdigital@zohomail.com through the Zoho Mail API. The message
-            includes the details you submit so the owner can respond. Zoho Mail for
-            this account uses a United States data centre; mailbox copies are
-            subject to Zoho's processing and retention practices.
+            hello@straightupdigital.co.za through the Zoho Mail API. The message
+            includes the details you submit so the owner can respond. Mailbox
+            copies are subject to Zoho's processing and retention practices and
+            may be processed outside South Africa.
           </li>
           <li>
             <strong>Paystack</strong> — if a Paystack payment option is offered
@@ -108,39 +107,45 @@ const description =
             notice.
           </li>
           <li>
-            <strong>The private local Business Auditor CRM</strong> — the owner may
-            import enquiries from Firestore and runs the full audit on a private
-            computer. The CRM and full audit are not served to website visitors.
+            <strong>The Straight Up Digital CRM</strong> stores CRM data in
+            Cloudflare D1 in the European Union. New website-enquiry PII written
+            there is stored in the encrypted PII vault. The CRM is not a public
+            client portal; access is protected by application authentication and
+            role checks.
           </li>
           <li>
             <strong>Online customer reports</strong> — report publishing and client
             responses are currently disabled in production. If enabled, only the
-            owner-reviewed customer-safe report would be stored in Johannesburg
-            Firestore; its private link would expire after 30 days. A client's
-            response would be emailed to the business inbox.
+            owner-reviewed report payload would be encrypted before it is stored
+            in Firestore, and its private link is scheduled to expire after 30
+            days. A client's response would be emailed to the business inbox.
           </li>
           <li>
             Professional advisers or authorities, where the law requires it.
           </li>
         </ul>
         <p>
-          Although enquiry and report records are stored in Johannesburg, Cloudflare
-          and Zoho may process information outside South Africa. This can involve a
-          cross-border transfer under POPIA. A South African database location on
-          its own does not establish compliance; appropriate legal grounds and
-          safeguards must apply to each transfer. Contact us if you need more
-          information about a particular service provider or transfer.
+          Website requests may be processed at Cloudflare's global edge locations.
+          CRM enquiry data is stored in the EU D1 region, and the Firestore region
+          has not been confirmed for this notice. Zoho Mail and its delivery
+          systems may process message data outside South Africa. These arrangements
+          involve cross-border processing. Their use does not by itself establish
+          legal compliance; appropriate legal grounds and safeguards must be
+          assessed for each service. Contact us for current provider details.
         </p>
 
         <h2>5. How long we keep it</h2>
         <p>
-          A website enquiry stays in the private Firestore queue until the owner
-          imports and acknowledges it; the queue copy is then deleted. The owner
-          may retain the local CRM and Zoho mailbox copies as needed to respond,
-          deliver agreed work and meet record-keeping obligations. No automatic
-          deletion schedule is configured for those copies. Online report
-          publishing is currently disabled; if enabled, report links and stored
-          report records are scheduled to expire and be deleted after 30 days.
+          Enquiries may be held in encrypted Firestore and EU D1 copies, and in
+          the Zoho mailbox, while they are handled. A deletion or retention period
+          for all enquiry and CRM copies has not been configured or verified, so
+          we do not promise a fixed deletion date. The owner must review and
+          remove information when it is no longer required and no lawful reason
+          remains to keep it. Online report publishing is disabled; if enabled,
+          report links and stored report records are scheduled to expire and be
+          deleted after 30 days. Backups may retain copies after operational
+          deletion; the applicable backup expiry and retention controls have not
+          been verified.
         </p>
 
         <h2>6. Cookies and analytics</h2>
@@ -194,7 +199,7 @@ const description =
           <a href="/contact">enquiry form</a> and mark the message “Privacy”.
           {ownerSupplied.informationOfficer} is the business's privacy contact.
         </p>
-        <p>Business location: {contact.address}. Contact: <a href={`mailto:${contact.email}`}>{contact.email}</a>.</p>
+        <p>Business location: South Africa (online-only). Contact: <a href={`mailto:${contact.email}`}>{contact.email}</a>.</p>
       </div>
     </div>
   </section>

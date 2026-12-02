@@ -1,94 +1,57 @@
-# Straight Up Digital — website
+# Straight Up Digital website and CRM
 
-The public marketing site for Straight Up Digital. **Business Auditor is the flagship product.** The site accepts requests for free, owner-run digital presence audits. The online customer-report feature is currently disabled in production; the owner manually runs and reviews the full audit in the private Python CRM. The public site does not run the audit engine or expose the CRM.
+The public marketing site is an Astro static site served through Cloudflare Workers Static Assets. Straight Up Digital is proudly South African, online-only, and serves clients nationwide. It has no public street address.
 
-This is a static Astro site with no client-side framework. Pages are pre-rendered and fonts are self-hosted. The Cloudflare target serves the static `dist/` output through Workers Static Assets and handles enquiry, report and CRM APIs in `cloudflare/worker.ts`. Deploy with `npm run deploy`.
+## Current release status (1 December 2026)
 
-## Stack
+The website is configured on the Cloudflare custom domains `straightupdigital.co.za` and `www.straightupdigital.co.za`. The working release branch is `launch-cleanup`; its current changes are under pull request #2 and still require review, merge, and a controlled production deployment. Do not assume the latest branch changes are already live.
 
-| Layer | Choice | Why |
-| --- | --- | --- |
-| Framework | Astro 7, static output | Fast HTML, no runtime framework, small payload |
-| Styling | One hand-written CSS file | No utility framework or styling build dependency |
-| Type | Montserrat + Inter, self-hosted WOFF2 | Approved brand typefaces, no font CDN requests |
-| Hosting | Cloudflare Worker + Workers Static Assets | Static Astro output plus a custom Worker router |
-| Data | Google Firestore, `africa-south1` (Johannesburg) | Production enquiry records and private reports are stored in the South African region |
-| Forms | Cloudflare Worker | `/api/enquiries` validates, screens, emails and optionally stores a private CRM copy |
-| Analytics | None | Tracking remains disabled |
+Website intake code validates and emails enquiries through the Zoho Mail API. New intake copies are encrypted before storage in Firestore and the EU-jurisdiction D1 intake table when those storage bindings and keys are available. Storage failures are logged without submitted contact details; email acknowledgement can still succeed when storage fails. Synthetic tests verify these code paths, but this does not prove an end-to-end production inbox/CRM workflow.
 
-## Run it locally
+The CRM Worker is deployed at `https://crm.straightupdigital.co.za` and production D1 is in the EU jurisdiction with migrations `0001` through `0009` applied. Production PII keyrings are installed on the website and CRM Workers; key material is not stored in this repository. The owner bootstrap secret and owner account are not configured. The CRM is **not ready for real customer records**: source review found plaintext paths in contacts, user identity, activity text, finance free text, assignment reasons, commissions, and audit/report handling. This branch adds a production fail-closed API gate, defaulting to not ready, but it has not been deployed. Only after every PII path has been protected and synthetic verification passes may an authorized release explicitly enable that gate.
 
-Requires Node 22 or newer, as declared in `package.json`.
+Historical data has not been imported, transformed, or deleted. Firestore history has not been inspected. Preserve the configured local SQLite database and all existing backup copies; retention and expiry controls for those historical copies have not been verified. Restore or migration must wait for a controlled, approved procedure. See [`PII_ENCRYPTION_STEP2.md`](PII_ENCRYPTION_STEP2.md) and [`CRM_PRODUCTION_MIGRATION_REVIEW.md`](CRM_PRODUCTION_MIGRATION_REVIEW.md) for evidence and blockers.
+
+Paystack checkout is not active on the public website. Test-mode work does not establish production payment readiness. Do not configure live payment keys or represent checkout as available until end-to-end verification and explicit owner approval are complete.
+
+## Stack and local development
+
+| Layer | Choice |
+| --- | --- |
+| Website | Astro static output, TypeScript and hand-written CSS |
+| Hosting | Cloudflare Workers Static Assets and Worker routes |
+| Enquiry email | Zoho Mail API |
+| Enquiry copies and report payloads | Encrypted Firestore storage; separately encrypted EU D1 website-intake path |
+| CRM | Cloudflare Worker and EU-jurisdiction D1 |
+| Analytics | Disabled |
+| Online audit/report publishing | Disabled in production |
+
+Requires Node 22 or newer. From the repository root:
 
 ```bash
 npm ci
 npm run dev
 ```
 
-The site is then at `http://localhost:4321`.
-
-| Script | What it does |
+| Script | Purpose |
 | --- | --- |
-| `npm run dev` | Development server with hot reload |
-| `npm run build` | Production build into `dist/` |
-| `npm run preview` | Serves the built site locally |
 | `npm run check` | Astro diagnostics |
-| `npm run check:worker` | Type-checks Cloudflare Worker code |
-| `npm test` | Validation, function and email-adapter tests |
-| `npm run test:links` | Checks every internal link in `dist/` |
-| `npm run build:cloudflare` | Static Astro build for the Cloudflare Worker |
-| `npm run worker:dev` | Builds Cloudflare output, then starts Wrangler locally |
-| `npm run worker:dry-run` | Builds and dry-runs Wrangler for the test environment |
-| `npm run deploy` | Builds and deploys the production Worker |
+| `npm test` | Website, Worker, CRM and synthetic security tests |
+| `npm run check:worker` | Type-check Worker code |
+| `npm run crm:dry-run` | Dry-run CRM Worker bundling for its test environment |
+| `npm run build:cloudflare` | Build the website for Cloudflare |
+| `npm run worker:dry-run` | Dry-run the website Worker test environment |
 
-## Where content lives
+Do not deploy production from a dirty or unreviewed working tree. Production deployment remains subject to the PII release gate and all payment/email checks.
 
-| File | Contains |
-| --- | --- |
-| `src/data/site.ts` | Brand, owner-supplied contacts, founder profile and analytics switch |
-| `src/data/services.ts` | Seven services and their Available / On request / Planned status, including hosting and domains |
-| `src/data/pricing.ts` | Auditor proposal rates plus separately managed reseller-hosting and domain tiers |
-| `src/data/categories.ts` | Six audit categories, checks and example readings |
-| `src/data/steps.ts` | Six-step customer journey |
-| `src/data/faqs.ts` | Audit and pricing answers |
-| `src/data/navigation.ts` | Header and footer navigation |
-| `public/_redirects` | Cloudflare Static Assets compatibility redirects |
-| `public/_headers` | Cloudflare Static Assets cache and security headers |
+## Main project paths
 
-Audit, website-build, hourly, once-off-edit and monthly-retainer rates were verified against `C:\Users\Saint\business_auditor\auditor_config.json` and the matching `DEFAULT_CONFIG` in `business_auditor.py`; keep those figures synchronized if that proposal configuration changes. The owner-approved reseller-hosting tiers and indicative .co.za domain range in `src/data/pricing.ts` are separate public offers and must not be treated as Auditor proposal defaults. Hosting buttons send a plan-specific manual request; no payment is taken until the owner confirms the written order details. Paystack activation and recurring plan configuration remain outstanding. See [`docs/paystack-setup.md`](docs/paystack-setup.md).
+- `src/data/site.ts`: public business identity and contact information.
+- `src/data/pricing.ts`, `src/data/bundles.ts`: owner-confirmed package and bundle prices.
+- `cloudflare/`: public website Worker routes, intake encryption, Firestore access and email adapters.
+- `crm-worker/`: CRM Worker, D1 migrations and static CRM interface.
+- `shared/pii-vault.mts`: shared authenticated-encryption and keyed-lookup primitives.
+- `tests/`: synthetic website, email, storage and CRM route tests.
+- `PII_ENCRYPTION_STEP2.md`: encryption rollout record, historical-data hold and current release gates.
 
-## Enquiries
-
-Both forms submit to the Cloudflare-native `/api/enquiries` Worker route. Production uses the Zoho Mail API and the `straight-up-digital-prod` Firestore project in Johannesburg. The Worker validates the request, checks honeypot/timing signals and applies a Firestore-backed rate limit. It sends the email before best-effort Firestore storage. If Firestore is unavailable, it falls back to a per-Worker-instance hashed-IP limit, logs a warning and still acknowledges an email accepted by Zoho; the local CRM queue copy can be missing if storage fails. On 18 November 2026, one synthetic contact submission returned HTTP 200, was imported through the local CRM sync into an isolated test database and was acknowledged/deleted from Firestore. Zoho's API accepted the send; mailbox arrival was not independently verified in that test.
-
-Online customer reports are **owner-published only**. The private local CRM previews a strict issue/impact/fix report and, after explicit owner confirmation, can send only that redacted payload to an authenticated Cloudflare Worker route. Production report publishing is currently disabled (`AUDIT_REPORTS_ENABLED=false`); the production publish token is not configured. Until that separate setup is completed and tested, the public online report and response flow is unavailable. The complete audit, pricing, internal service-fit analysis and CRM records stay private. See [`docs/online-report-setup.md`](docs/online-report-setup.md) for the remaining setup.
-
-The private Python/SQLite CRM is not hosted on Cloudflare or exposed through this website. Migrating the CRM and audit queue to Cloudflare remains outstanding. No public request can trigger a full audit or access CRM routes/data.
-
-## Deployment and domain
-
-The Cloudflare target is the Worker named `straight-up-digital-cloudflare` in `wrangler.jsonc`, deployed at `https://straight-up-digital-cloudflare.stjohn-toperformer.workers.dev`. The homepage, contact page and privacy page were verified with HTTP 200 on 18 November 2026. The site is static Astro output, not SSR, and does not use `@astrojs/cloudflare`. To build and deploy the current Cloudflare branch, use:
-
-```bash
-npm ci
-npm run build:cloudflare
-npx wrangler deploy --env production
-```
-
-Production `workers_dev` is temporarily enabled so the Worker can be reached on its generated `workers.dev` hostname. Disable it once the custom domain is live. Canonical URLs and the sitemap target `https://straightupdigital.co.za/`. The domain has not been purchased or connected in this migration task; the last DNS check found the apex and `www` unresolved. Verify before any DNS change and do not overwrite Zoho mail records.
-
-`public/_redirects` and `public/_headers` hold the static redirects, cache rules and security headers; `cloudflare/worker.ts` adds the response security headers for Worker-handled routes.
-
-## Security and privacy
-
-This repository contains the public website and the receiving side of a narrowly scoped report publisher. The private Python Business Auditor, its database and CRM remain local and are never publicly served. Only an owner-authenticated request can publish a whitelisted customer report; visitors cannot trigger the full audit engine. The website does not claim that visitors can run an instant live audit.
-
-There are no secrets in the repository. Production Worker secret names currently configured are `CRM_ENQUIRY_SYNC_TOKEN`, `GOOGLE_FIRESTORE_SERVICE_ACCOUNT_JSON`, `RATE_LIMIT_HASH_SECRET`, `ZOHO_API_CLIENT_ID` and `ZOHO_API_CLIENT_SECRET`. The obsolete `ZOHO_SMTP_PASSWORD` has been removed. `AUDIT_REPORT_PUBLISH_TOKEN` is not configured and `AUDIT_REPORTS_ENABLED` is `false`; no production Turnstile secret is configured. Production variables include `APP_ENV`, `EMAIL_PROVIDER=zoho-mail-api`, `ENQUIRY_TO_EMAIL`, `ENQUIRY_FROM_EMAIL`, `AUDIT_REPORTS_ENABLED`, `FIRESTORE_PROJECT_ID` and `PUBLIC_REPORT_HOSTS` (the SMTP host/port variables are legacy and unused by the selected provider). Store values only in Cloudflare settings/secrets and the ignored local CRM `.env`, never in Git or chat.
-
-Firestore stores enquiry data in Johannesburg, but Cloudflare may process requests at global edge locations and Zoho Mail uses a United States data centre. This means information may be processed outside South Africa; regional Firestore storage alone does not establish POPIA compliance. The privacy notice now describes these flows, but provider terms, cross-border-transfer safeguards and retention should be reviewed by the owner or an adviser before broader live use. The owner-confirmed identity is St. John Ritchie trading as Straight Up Digital, based in Port Alfred. Paystack secrets must stay server-side; Capitec Pay is once-off only and must not be presented as monthly recurring billing.
-
-See [`PLACEHOLDERS.md`](PLACEHOLDERS.md) for current owner actions and launch dependencies. Do not invent legal details or describe the sole-proprietor trading identity as a registered company.
-
-## Ownership
-
-The site, brand assets and copy are proprietary to Straight Up Digital. Montserrat and Inter are self-hosted under the SIL Open Font License; the corresponding license files are included alongside the report's font assets.
+Keep all secrets in Cloudflare Worker secret storage or the ignored local CRM `.env`. Never put passwords, API keys, encryption keys, customer records, SQLite databases or decrypted backup material in Git or chat. The CRM owner must choose their name, work email and password and enter them only through the authenticated HTTPS owner setup flow after that flow is approved for use.

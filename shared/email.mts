@@ -101,7 +101,6 @@ export async function sendEnquiryEmail(
       JSON.stringify({
         event: enquiry.service === "Online audit report response" ? "audit_report_response_console_transport" : "enquiry_console_transport",
         form_type: enquiry.formType,
-        service: enquiry.service,
       }),
     );
     return { provider };

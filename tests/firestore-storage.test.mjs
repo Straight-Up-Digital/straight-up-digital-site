@@ -3,6 +3,13 @@ import assert from "node:assert/strict";
 import { webcrypto } from "node:crypto";
 import { FirestoreDataStore, createReportKey, decodeCursor } from "../cloudflare/storage.ts";
 import { FirestoreError } from "../cloudflare/firestore.ts";
+import { decryptPii, encryptPii } from "../shared/pii-vault.mts";
+
+const piiEnv = {
+  CRM_PII_ENCRYPTION_KEYRING_JSON: JSON.stringify({ testenc: Buffer.alloc(32, 11).toString("base64url") }),
+  CRM_PII_ACTIVE_ENCRYPTION_KEY_ID: "testenc",
+};
+const piiContext = (id) => ({ tenantId: "straight-up-digital", entityType: "website_enquiry", entityId: id });
 
 const makeCredentials = async () => {
   const pair = await webcrypto.subtle.generateKey({
@@ -45,17 +52,18 @@ const makeStore = async (apiHandler, options = {}) => {
   const env = {
     FIRESTORE_PROJECT_ID: "sud-test",
     GOOGLE_FIRESTORE_SERVICE_ACCOUNT_JSON: credentials.json,
+    ...piiEnv,
   };
-  return { store: new FirestoreDataStore(env, { fetcher: makeFetcher(apiHandler, options.onAuth), now: options.now }), credentials };
+  return { store: new FirestoreDataStore(env, { fetcher: makeFetcher(apiHandler, options.onAuth), now: options.now }), credentials, env };
 };
 
-const document = (id, receivedAt, fields = {}) => ({
+const document = async (id, receivedAt, fields = {}) => ({
   name: `projects/sud-test/databases/(default)/documents/website_enquiries/${id}`,
   fields: {
     id: { stringValue: id },
     receivedAt: { stringValue: receivedAt },
     sortKey: { stringValue: `${receivedAt}|${id}` },
-    fieldsJson: { stringValue: JSON.stringify({ name: "Ada", email: "ada@example.co.za", ...fields }) },
+    fieldsJson: { stringValue: await encryptPii(piiEnv, piiContext(id), JSON.stringify({ name: "Ada", businessName: "Synthetic Co", websiteUrl: "https://example.test/", email: "ada@example.test", phone: "021 555 0101", service: "Website", message: "Synthetic test", consentGiven: true, consentTextVersion: "test-v1", consentTimestamp: receivedAt, formType: "contact", source: "/contact", ...fields })) },
   },
 });
 
@@ -80,7 +88,10 @@ const document = (id, receivedAt, fields = {}) => ({
   assert.match(captured.url, /website_enquiries\/11111111-1111-4111-8111-111111111111/);
   assert.equal(new URL(captured.url).searchParams.get("currentDocument.exists"), "false");
   assert.equal(captured.body.fields.receivedAt.stringValue, receivedAt);
-  assert.equal(captured.body.fields.fieldsJson.stringValue.includes("ada@example.co.za"), true);
+  const storedPayload = captured.body.fields.fieldsJson.stringValue;
+  assert.match(storedPayload, /^enc:v2:testenc:/u);
+  assert.equal(storedPayload.includes("ada@example.co.za"), false);
+  assert.deepEqual(JSON.parse(await decryptPii(piiEnv, piiContext(id), storedPayload)), { name: "Ada", businessName: "Example", email: "ada@example.co.za", consentGiven: true });
 });
 
 test("CRM sync pagination uses an ordered Firestore cursor and returns opaque-compatible cursors", async () => {
@@ -91,8 +102,8 @@ test("CRM sync pagination uses an ordered Firestore cursor and returns opaque-co
     assert.equal(url.pathname.endsWith("/documents:runQuery"), true);
     query = JSON.parse(String(init.body)).structuredQuery;
     return Response.json([
-      { document: document(firstId, "2026-11-16T12:01:00.000Z") },
-      { document: document(secondId, "2026-11-16T12:02:00.000Z") },
+      { document: await document(firstId, "2026-11-16T12:01:00.000Z") },
+      { document: await document(secondId, "2026-11-16T12:02:00.000Z") },
       { done: true },
     ]);
   });
@@ -103,14 +114,55 @@ test("CRM sync pagination uses an ordered Firestore cursor and returns opaque-co
   assert.equal(query.limit, 2);
   assert.equal(page.items.length, 1);
   assert.equal(page.items[0].id, firstId);
+  assert.equal(page.items[0].fields.email, "ada@example.test");
   assert.equal(page.hasMore, true);
   assert.deepEqual(decodeCursor(page.nextCursor), ["2026-11-16T12:01:00.000Z", firstId]);
+});
+
+test("Firestore enquiry listing fails explicitly and safely on undecryptable or malformed payloads", async () => {
+  const goodId = "00000000-0000-4000-8000-000000000003";
+  const wrongKeyId = "00000000-0000-4000-8000-000000000004";
+  const malformedJsonId = "00000000-0000-4000-8000-000000000005";
+  const marker = "private-person@example.test";
+  const wrongKeyEnv = {
+    ...piiEnv,
+    CRM_PII_ENCRYPTION_KEYRING_JSON: JSON.stringify({ other: Buffer.alloc(32, 99).toString("base64url") }),
+    CRM_PII_ACTIVE_ENCRYPTION_KEY_ID: "other",
+  };
+  const payloads = [
+    [wrongKeyId, await encryptPii(wrongKeyEnv, piiContext(wrongKeyId), JSON.stringify({ email: marker }))],
+    [malformedJsonId, await encryptPii(piiEnv, piiContext(malformedJsonId), `not-json:${marker}`)],
+  ];
+  const goodDocument = await document(goodId, "2026-11-16T12:00:00.000Z");
+
+  for (const [id, ciphertext] of payloads) {
+    const { store } = await makeStore(async () => Response.json([
+      { document: goodDocument },
+      { document: {
+        name: `projects/sud-test/databases/(default)/documents/website_enquiries/${id}`,
+        fields: {
+          id: { stringValue: id },
+          receivedAt: { stringValue: "2026-11-16T12:01:00.000Z" },
+          sortKey: { stringValue: `2026-11-16T12:01:00.000Z|${id}` },
+          fieldsJson: { stringValue: ciphertext },
+        },
+      } },
+      { done: true },
+    ]));
+    await assert.rejects(() => store.listEnquiries(null, 2), (error) => {
+      assert.equal(error.name, "FirestoreEnquiryPiiReadError");
+      assert.equal(error.message, "Stored Firestore enquiry PII could not be decrypted or parsed");
+      assert.doesNotMatch(error.message, new RegExp(marker));
+      return true;
+    });
+  }
 });
 
 test("report records are created conditionally, retrieved by hashed token, and duplicates are not overwritten", async () => {
   const report = { businessName: "Example", findings: [{ title: "Make the text easier to read" }] };
   const token = "R".repeat(43);
   const key = await createReportKey(token);
+  const reportContext = { tenantId: "straight-up-digital", entityType: "report_file", entityId: key.slice("reports/".length) };
   let patchCount = 0;
   let storedReport;
   const { store } = await makeStore(async (_url, init) => {
@@ -125,6 +177,10 @@ test("report records are created conditionally, retrieved by hashed token, and d
   });
   assert.equal(await store.createReport(key, report, "2026-12-16T00:00:00.000Z", "2026-11-16T00:00:00.000Z"), true);
   assert.match(storedReport.name, /client_audit_reports\/[a-f0-9]{64}$/);
+  const ciphertext = storedReport.fields.reportJson.stringValue;
+  assert.match(ciphertext, /^enc:v2:testenc:/u);
+  assert.equal(ciphertext.includes("Make the text easier to read"), false);
+  assert.deepEqual(JSON.parse(await decryptPii(piiEnv, reportContext, ciphertext)), report);
   assert.equal(await store.createReport(key, { businessName: "Do not overwrite" }, "2026-12-16T00:00:00.000Z", "2026-11-16T00:00:00.000Z"), false);
   assert.deepEqual(await store.getReport(key), { report, expiresAt: "2026-12-16T00:00:00.000Z" });
 });
@@ -183,6 +239,37 @@ test("expiry cleanup issues bounded Firestore queries and deletes only returned 
   assert.equal(commits[0][0].delete.endsWith("client_audit_reports/expired-1"), true);
 });
 
+test("expiry cleanup drains more than one bounded batch in a single run", async () => {
+  const remaining = Array.from({ length: 451 }, (_, index) => `expired-${index}`);
+  const queries = [];
+  const commits = [];
+  const { store } = await makeStore(async (url, init) => {
+    if (url.pathname.endsWith("/documents:runQuery")) {
+      const query = JSON.parse(String(init.body)).structuredQuery;
+      queries.push(query);
+      return Response.json(remaining.slice(0, query.limit).map(id => ({
+        document: { name: `projects/sud-test/databases/(default)/documents/client_audit_reports/${id}` },
+      })));
+    }
+    if (url.pathname.endsWith("/documents:commit")) {
+      const writes = JSON.parse(String(init.body)).writes;
+      commits.push(writes);
+      for (const write of writes) {
+        const id = write.delete.split("/").at(-1);
+        const index = remaining.indexOf(id);
+        if (index >= 0) remaining.splice(index, 1);
+      }
+      return Response.json({ writeResults: writes.map(() => ({})) });
+    }
+    throw new Error("unexpected_firestore_method");
+  });
+  assert.equal(await store.deleteExpiredReports("2026-11-16T12:00:00.000Z"), 451);
+  assert.equal(queries.length, 2);
+  assert.deepEqual(commits.map(batch => batch.length), [450, 1]);
+  assert.equal(remaining.length, 0);
+  assert.ok(queries.every(query => query.limit <= 450));
+});
+
 test("missing Firestore configuration fails closed and API errors do not expose response bodies", async () => {
   const unconfigured = new FirestoreDataStore({});
   await assert.rejects(() => unconfigured.deleteExpiredReports("2026-11-16T00:00:00.000Z"), FirestoreError);
@@ -193,6 +280,16 @@ test("missing Firestore configuration fails closed and API errors do not expose 
     assert.doesNotMatch(error.message, /private-client@example/);
     return true;
   });
+});
+
+test("new enquiries are not sent to Firestore when the PII encryption key is missing", async () => {
+  const credentials = await makeCredentials();
+  let fetchCalls = 0;
+  const store = new FirestoreDataStore({ FIRESTORE_PROJECT_ID: "sud-test", GOOGLE_FIRESTORE_SERVICE_ACCOUNT_JSON: credentials.json }, {
+    fetcher: async () => { fetchCalls += 1; throw new Error("unexpected_firestore_request"); },
+  });
+  await assert.rejects(() => store.saveDeliveredEnquiry({ name: "Synthetic", email: "synthetic@example.test", consentGiven: true }, "2026-11-16T12:00:00.000Z", "11111111-1111-4111-8111-111111111111"), /Encryption keyring is not configured/u);
+  assert.equal(fetchCalls, 0);
 });
 
 test("default fetch retains the globalThis receiver required by Cloudflare Workers", async () => {

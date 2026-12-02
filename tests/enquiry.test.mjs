@@ -5,6 +5,7 @@ import {
   isImplausiblyFast,
   validateEnquiry,
 } from "../shared/validation.mts";
+import { enquiryPlanRequests, enquiryServiceOptionSet, enquiryServiceOptions } from "../shared/enquiry-service-options.mts";
 import { EmailConfigError, sendEnquiryEmail, sendReportResponseEmail } from "../shared/email.mts";
 
 const validAudit = {
@@ -30,6 +31,22 @@ test("accepts a complete audit request and normalises the website", () => {
   assert.equal(result.value.email, "owner@example.co.za");
   assert.equal(result.value.consentGiven, true);
   assert.equal(result.value.formType, "audit");
+});
+
+test("accepts every public service and plan-prefill value and rejects fabricated values", () => {
+  for (const service of enquiryServiceOptions) {
+    const result = validateEnquiry({ ...validAudit, service_of_interest: service });
+    assert.equal(result.ok, true, `public option should be accepted: ${service}`);
+  }
+  for (const [plan, service] of Object.entries(enquiryPlanRequests)) {
+    assert.equal(enquiryServiceOptionSet.has(service), true, `plan prefill must match a dropdown value: ${service}`);
+    const result = validateEnquiry({ ...validAudit, service_of_interest: service });
+    assert.equal(result.ok, true, `plan prefill should pass server validation: ${plan}`);
+  }
+
+  const invalid = validateEnquiry({ ...validAudit, service_of_interest: "owner@example.co.za" });
+  assert.equal(invalid.ok, false);
+  if (!invalid.ok) assert.equal(invalid.errors.service_of_interest, "Choose a service from the list.");
 });
 
 test("rejects missing business name, email and consent", () => {
@@ -110,10 +127,23 @@ test("the console email transport is explicit and sends nothing", async () => {
   assert.equal(body.ok, true);
   if (!body.ok) return;
 
-  const result = await sendEnquiryEmail(body.value, (key) =>
-    key === "EMAIL_PROVIDER" ? "console" : undefined,
-  );
+  const logs = [];
+  const originalLog = console.log;
+  console.log = (value) => logs.push(String(value));
+  let result;
+  try {
+    result = await sendEnquiryEmail(body.value, (key) =>
+      key === "EMAIL_PROVIDER" ? "console" : undefined,
+    );
+  } finally {
+    console.log = originalLog;
+  }
   assert.equal(result.provider, "console");
+  assert.equal(logs.length, 1);
+  assert.match(logs[0], /enquiry_console_transport/);
+  for (const personalValue of [validAudit.business_name, validAudit.email, validAudit.phone, validAudit.message, validAudit.service_of_interest]) {
+    assert.equal(logs[0].includes(personalValue), false);
+  }
 });
 
 test("a missing email provider is a configuration error, not a silent success", async () => {

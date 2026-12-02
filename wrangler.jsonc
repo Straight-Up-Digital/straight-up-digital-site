@@ -28,6 +28,18 @@
     "test": {
       "name": "straight-up-digital-migration-test",
       "workers_dev": false,
+      "d1_databases": [
+        {
+          "binding": "PAYMENTS_DB",
+          "database_name": "straight-up-digital-crm-test-eu",
+          "database_id": "bf095c5f-9377-4343-9a61-01fbe05c5ae9"
+        },
+        {
+          "binding": "CRM_DB",
+          "database_name": "straight-up-digital-crm-test-eu",
+          "database_id": "bf095c5f-9377-4343-9a61-01fbe05c5ae9"
+        }
+      ],
       "vars": {
         "APP_ENV": "test",
         "EMAIL_PROVIDER": "console",
@@ -41,7 +53,7 @@
       },
       "triggers": { "crons": [] }
     },
-    "production": {
+      "production": {
       "name": "straight-up-digital-cloudflare",
       // Root and www HTTPS endpoints verified on 25 November 2026; serve production only on these custom domains.
       "workers_dev": false,
@@ -49,6 +61,13 @@
       "routes": [
         { "pattern": "straightupdigital.co.za", "custom_domain": true, "zone_id": "5a208566e74f58203eeeafb3b36e0d35" },
         { "pattern": "www.straightupdigital.co.za", "custom_domain": true, "zone_id": "5a208566e74f58203eeeafb3b36e0d35" }
+      ],
+      "d1_databases": [
+        {
+          "binding": "CRM_DB",
+          "database_name": "straight-up-digital-crm-eu",
+          "database_id": "9aa8f292-532e-4e94-91cf-dfe79b4349ef"
+        }
       ],
       "vars": {
         "APP_ENV": "production",

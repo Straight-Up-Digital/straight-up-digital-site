@@ -15,3 +15,16 @@ The local website copies are WebP files, resized to 1080 × 720 pixels at qualit
 - [Unsplash License](https://unsplash.com/license) — official licence terms, checked 24 November 2026.
 
 The site captions name the business categories rather than claiming the stock photographs depict Straight Up Digital clients or completed projects. Replace them with client-approved project photography if/when the owner has suitable rights and permissions.
+
+## Art-directed concept images
+
+The following illustrative visuals are part of the website redesign and are not client work, customer photography, testimonials, endorsements, audit findings, or performance results:
+
+- **Website design:** `public/images/art-directed/website-design.webp`, a responsive site concept shown on desktop and mobile.
+- **Online shop:** `public/images/art-directed/online-shop.webp`, a homeware catalogue concept shown on a tablet.
+- **Guest house:** `public/images/art-directed/guest-house.webp`, a coastal guest-room concept.
+- **Restaurant:** `public/images/art-directed/restaurant.webp`, a plated restaurant meal concept.
+- **Clinic practice:** `public/images/art-directed/clinic-practice.webp`, a consultation room with examination equipment.
+- **Africa network hero:** `public/images/art-directed/africa-network-hero.webp`, illustrative globe artwork with Africa centered and a neon-lime network.
+
+These are not Unsplash, Pexels, or other stock-library photographs; no third-party stock-photo licence or photographer credit is claimed for them. Keep their captions and alt text accurate and replace them only with visuals for which the business has appropriate usage rights and permission.

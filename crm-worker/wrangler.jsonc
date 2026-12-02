@@ -1,0 +1,65 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "straight-up-digital-crm-unconfigured",
+  "main": "./src/index.ts",
+  "compatibility_date": "2026-11-25",
+  "compatibility_flags": ["nodejs_compat"],
+  "account_id": "01dc852dda1f97e5b72df780a3a5a0bd",
+  "workers_dev": false,
+  "preview_urls": false,
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+    "logs": { "enabled": true, "head_sampling_rate": 1 },
+    "traces": { "enabled": true, "head_sampling_rate": 0.05 }
+  },
+  "env": {
+    "test": {
+      "name": "straight-up-digital-crm-test",
+      "workers_dev": false,
+      "preview_urls": false,
+      "d1_databases": [
+        {
+          "binding": "CRM_DB",
+          "database_name": "straight-up-digital-crm-test-eu",
+          "database_id": "bf095c5f-9377-4343-9a61-01fbe05c5ae9",
+          "migrations_dir": "./migrations"
+        }
+      ],
+      "vars": { "APP_ENV": "test" },
+      "observability": { "enabled": true, "head_sampling_rate": 1 }
+    },
+    "production": {
+      "name": "straight-up-digital-crm",
+      "workers_dev": false,
+      "routes": [
+        {
+          "pattern": "crm.straightupdigital.co.za",
+          "custom_domain": true,
+          "zone_id": "5a208566e74f58203eeeafb3b36e0d35"
+        }
+      ],
+      "d1_databases": [
+        {
+          "binding": "CRM_DB",
+          "database_name": "straight-up-digital-crm-eu",
+          "database_id": "9aa8f292-532e-4e94-91cf-dfe79b4349ef",
+          "migrations_dir": "./migrations"
+        }
+      ],
+      "vars": { "APP_ENV": "production", "CRM_PII_RELEASE_READY": "false" },
+      "observability": {
+        "enabled": true,
+        "head_sampling_rate": 1,
+        "logs": { "enabled": true, "head_sampling_rate": 1 },
+        "traces": { "enabled": true, "head_sampling_rate": 0.05 }
+      }
+    }
+  }
+}

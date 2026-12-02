@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { websiteBuildHostingBundles, websiteHostingBundles } from "../src/data/bundles.ts";
 
@@ -9,34 +9,42 @@ const siteData = read("../src/data/site.ts");
 const privacy = read("../src/pages/privacy.astro");
 const terms = read("../src/pages/terms.astro");
 const policies = read("../src/pages/policies.astro");
+const contactPage = read("../src/pages/contact.astro");
 const pricing = read("../src/data/pricing.ts");
 const home = read("../src/pages/index.astro");
 const pricingPage = read("../src/pages/pricing.astro");
 const bundlesPage = read("../src/pages/bundles.astro");
 const bundleData = read("../src/data/bundles.ts");
 const form = read("../src/components/EnquiryForm.astro");
+const serviceOptions = read("../shared/enquiry-service-options.mts");
 const whatsapp = read("../src/components/WhatsAppButton.astro");
 const styles = read("../src/styles/global.css");
+const redesignStyles = read("../src/styles/redesign.css");
 const layout = read("../src/layouts/BaseLayout.astro");
 const footer = read("../src/components/SiteFooter.astro");
 const astro = read("../astro.config.mjs");
-const robots = read("../src/pages/robots.txt.ts");
 const paystack = read("../docs/paystack-setup.md");
 const imageCredits = read("../docs/image-credits.md");
 const faqs = read("../src/data/faqs.ts");
 const digitalAudit = read("../src/pages/digital-audit.astro");
 const footerNavigation = read("../src/data/navigation.ts");
 const about = read("../src/pages/about.astro");
+const servicesIndexPage = read("../src/pages/services.astro");
+const serviceDetailTemplate = read("../src/pages/services/[slug].astro");
 const core = read("../src/components/Core.astro");
+const backToTop = read("../src/components/BackToTopButton.astro");
 const businessIllustration = read("../public/illustrations/local-business-digital.svg");
 
-test("public business identity and locality are owner-supplied", () => {
+test("public business identity is owner-supplied and service area is online-only South Africa", () => {
   assert.match(siteData, /St\. John Ritchie trading as Straight Up Digital/);
-  assert.match(siteData, /6 Jacks Close, Port Alfred, South Africa, 6170/);
   assert.match(privacy, /ownerSupplied\.legalEntity/);
   assert.match(terms, /ownerSupplied\.legalEntity/);
   assert.match(footer, /ownerSupplied\.legalEntity/);
   assert.match(footer, /South African law, including POPIA/);
+  assert.match(footer, /Proudly South African\. Online-only, serving clients nationwide/);
+  assert.match(contactPage, /Online-only, serving clients nationwide/);
+  assert.match(layout, /areaServed: \{ "@type": "Country", name: "South Africa" \}/);
+  assert.doesNotMatch(`${siteData}\n${privacy}\n${terms}\n${policies}\n${contactPage}\n${layout}\n${footer}\n${home}\n${faqs}\n${about}\n${pricingPage}\n${bundlesPage}\n${servicesIndexPage}\n${serviceDetailTemplate}\n${digitalAudit}`, /6 Jacks Close|Port Alfred|Eastern Cape|6170/);
   assert.doesNotMatch(`${privacy}\n${terms}`, /Draft for review|Owner to confirm|placeholder-note|privacy-draft|terms-draft/);
 });
 
@@ -69,18 +77,17 @@ test("hosting tiers show both billing choices and prefill the requested plan", (
   ]) {
     assert.ok(pricing.includes(label), `missing package content: ${label}`);
   }
-  assert.match(home, /contact\?plan=\$\{plan\.slug\}&billing=monthly#enquiry/);
+  assert.match(home, /href: "\/pricing#hosting-packages"/);
   assert.match(pricingPage, /contact\?plan=\$\{plan\.slug\}&billing=monthly#enquiry/);
   assert.match(pricingPage, /contact\?plan=\$\{plan\.slug\}&billing=annual#enquiry/);
-  assert.match(home, /contact\?plan=domain#enquiry/);
   assert.match(pricingPage, /contact\?plan=domain#enquiry/);
-  assert.match(form, /Additional domain registration or renewal request/);
+  assert.match(serviceOptions, /Additional domain registration or renewal request/);
   assert.match(form, /data-plan-requests=\{JSON\.stringify\(planRequests\)\}/);
   assert.match(form, /new URLSearchParams\(window\.location\.search\)/);
   assert.match(form, /serviceSelect\.value = requestedPlan/);
   assert.match(form, /annual recurring hosting/);
   assert.match(form, /accepted payment method/);
-  assert.match(form, /onceOffEdits\.map/);
+  assert.match(serviceOptions, /onceOffEdits\.map/);
 });
 
 test("website and hosting bundles separate one-time builds from recurring hosting", () => {
@@ -104,9 +111,10 @@ test("website and hosting bundles separate one-time builds from recurring hostin
   assert.match(bundlesPage, /bundleDiscountPercent\}% annual bundle discount/);
   assert.match(bundleData, /websiteOffer\.buildOnceOffZar \+ hostingPlan\.priceAnnualZar/);
   assert.match(bundleData, /websitePackage\.priceZar \+ hostingPlan\.priceAnnualZar/);
-  assert.match(form, /websiteHostingBundles\.map/);
-  assert.match(form, /5% discount/s);
-  assert.match(form, /hosting renews at .*recurring annually/s);
+  assert.match(serviceOptions, /websiteHostingBundles\.map\(hostingBundleLabel\)/);
+  assert.match(serviceOptions, /websiteBuildHostingBundles\.map\(websiteBuildBundleLabel\)/);
+  assert.match(serviceOptions, /5% discount/s);
+  assert.match(serviceOptions, /recurring after year one; 5% discount/s);
   assert.match(styles, /\.bundle-prices\s*\{[^}]*display:\s*grid/s);
   assert.match(footerNavigation, /label: "Bundles", href: "\/bundles"/);
 });
@@ -117,13 +125,13 @@ test("the R1,500 website price is limited to the one-page starter", () => {
   assert.match(pricingData, /maximumPages: 1/);
   assert.match(faqs, /One-Page Starter R1,500; Five-Page Business R3,500/i);
   assert.doesNotMatch(faqs, /five-page small-business website is R1,500/i);
-  assert.match(form, /One-Page Starter/);
-  assert.match(form, /R1,500/);
+  assert.match(serviceOptions, /websiteBuildPackages\.map\(websiteBuildLabel\)/);
+  assert.match(serviceOptions, /buildMilestoneText/);
   assert.match(pricingPage, /One-page starter website/);
   const servicesData = read("../src/data/services.ts");
   assert.match(servicesData, /One-Page Starter/);
   assert.match(servicesData, /Hosting is separate for standalone builds from R129\/month/);
-  assert.match(home, /service\.summary/);
+  assert.match(home, /starterPrice/);
   assert.doesNotMatch(servicesData, /five-page.*R1,500/i);
 });
 
@@ -151,8 +159,9 @@ test("owner-confirmed website packages show fixed rates, scopes, milestones and 
     assert.ok(faqs.includes(price), `FAQ is missing ${price}`);
   }
   assert.match(faqs, /Paystack checkout is not active/i);
-  assert.match(home, /websiteBuildPackages\.map/);
-  assert.match(home, /See full scope/);
+  assert.match(home, /websiteBuildPrices/);
+  assert.match(home, /Compare all six builds/);
+  assert.match(home, /\/services\/website-design-and-development#website-packages/);
   assert.match(bundlesPage, /Build list price:<\/strong>/);
   assert.match(bundlesPage, /After the included first year:<\/strong>/);
   assert.match(bundlesPage, /first hosting year/);
@@ -181,7 +190,7 @@ test("services open dedicated pages and expose specialist build scopes and plan 
   assert.match(servicesPage, /href=\{`\/services\/\$\{service\.slug\}`\}/);
   assert.match(servicesPage, /href="\/pricing#monthly-support"/);
   assert.match(servicesPage, /href="\/pricing#hosting-packages"/);
-  assert.match(form, /Object\.fromEntries\(services\.map/);
+  assert.match(serviceOptions, /Object\.fromEntries\(services\.map/);
   assert.match(serviceDetailPage, /getStaticPaths/);
   assert.match(serviceDetailPage, /\/contact\?plan=/);
   assert.match(serviceDetailPage, /canonicalPath=\{`\/services\/\$\{service\.slug\}`\}/);
@@ -221,16 +230,20 @@ test("WhatsApp offers audit, hosting, domain and general enquiry intents", () =>
 
 test("mobile floating actions clear the sticky audit bar and preserve touch targets", () => {
   assert.match(styles, /body\.has-sticky-audit \.floating-actions\s*\{\s*bottom: calc\(92px \+ env\(safe-area-inset-bottom\)\)/);
-  assert.match(styles, /\.whatsapp-button\s*\{[^}]*min-height: 48px/s);
+  assert.match(styles, /\.whatsapp-button\s*\{[^}]*min-height: 52px/s);
   assert.match(styles, /\.back-to-top\s*\{[^}]*width: 48px/s);
   assert.match(styles, /\.whatsapp-menu__panel\s*\{[^}]*left: 0/s);
   assert.doesNotMatch(styles.match(/\.whatsapp-menu__panel\s*\{[^}]*\}/s)?.[0] ?? "", /right:\s*0/);
   assert.match(layout, /class="floating-actions" role="group"/);
+  assert.match(redesignStyles, /body:not\(\.has-scrolled\) \.floating-actions\s*\{\s*visibility:hidden;\s*pointer-events:none;/);
+  assert.match(backToTop, /classList\.toggle\("has-scrolled", window\.scrollY > 480\)/);
 });
 
 test("brand and founder treatments are larger, responsive and use only supplied imagery", () => {
   assert.match(styles, /\.brand img\s*\{[^}]*height: 40px/s);
   assert.match(styles, /\.brand img\s*\{[^}]*height: 36px/s);
+  assert.match(layout, /styles\/redesign\.css/);
+  assert.match(redesignStyles, /\.home-hero__grid/);
   assert.match(about, /ownerSupplied\.founderPhoto/);
   assert.match(about, /founder-panel__brand/);
   assert.match(about, /founder-panel__bio/);
@@ -238,7 +251,21 @@ test("brand and founder treatments are larger, responsive and use only supplied 
   assert.match(core, /prefers-reduced-motion/);
   assert.match(core, /data-core-needle/);
   assert.match(core, /needle\.setAttribute\("transform"/);
-  assert.match(home, /local-business-digital\.svg/);
+  assert.match(home, /africa-network-hero\.webp/);
+  for (const image of [
+    "africa-network-hero.webp",
+    "clinic-practice.webp",
+    "guest-house.webp",
+    "online-shop.webp",
+    "restaurant.webp",
+    "website-design.webp",
+  ]) {
+    assert.ok(imageCredits.includes(`public/images/art-directed/${image}`), `missing image provenance: ${image}`);
+    assert.ok(
+      existsSync(new URL(`../public/images/art-directed/${image}`, import.meta.url)),
+      `missing redesign image: ${image}`,
+    );
+  }
   assert.match(businessIllustration, /<svg/);
 });
 
@@ -247,10 +274,8 @@ test("the intended custom domain is canonical and present in social/business met
   assert.match(layout, /<link rel="canonical" href=\{canonical\}/);
   assert.match(layout, /property="og:url" content=\{canonical\}/);
   assert.match(layout, /name="twitter:card"/);
-  assert.match(layout, /"@type": "PostalAddress"/);
-  assert.match(layout, /streetAddress: "6 Jacks Close"/);
-  assert.match(layout, /addressLocality: "Port Alfred"/);
-  assert.match(layout, /postalCode: "6170"/);
+  assert.match(layout, /areaServed: \{ "@type": "Country", name: "South Africa" \}/);
+  assert.doesNotMatch(layout, /PostalAddress|streetAddress|addressLocality|postalCode/);
 });
 
 
@@ -263,7 +288,7 @@ test("Paystack readiness copy does not promise recurring Capitec Pay", () => {
 test("public audit copy describes reviewed reports without promising the disabled online report feature", () => {
   assert.match(faqs, /After review, we share a customer-ready report/);
   assert.doesNotMatch(`${faqs}\n${digitalAudit}`, /private online report|report page|link expires after 30 days/);
-  assert.match(faqs, /based in Port Alfred, Eastern Cape, South Africa/);
+  assert.match(faqs, /operates online and serves businesses across South Africa/);
   assert.match(faqs, /How do I request a hosting plan/);
   assert.match(digitalAudit, /After review, we\s+share a customer-ready report/);
   assert.match(digitalAudit, /Ask a question or arrange a discussion with us/);

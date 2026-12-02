@@ -4,9 +4,11 @@ import { handleSubmitEnquiry, handleClientReport } from "../cloudflare/public-ro
 import { handleCrmEnquiries, handlePublishReport } from "../cloudflare/private-routes.ts";
 import { createReportKey } from "../cloudflare/storage.ts";
 import { EmailConfigError, sendEnquiryEmail } from "../cloudflare/email.ts";
+import { validateEnquiry } from "../shared/validation.mts";
 import { runDailyCleanup } from "../cloudflare/scheduled.ts";
 import { applySiteSecurityHeaders } from "../cloudflare/response-headers.ts";
 import { FirestoreError } from "../cloudflare/firestore.ts";
+import { decryptPii } from "../shared/pii-vault.mts";
 
 test("Worker-generated responses receive site security headers without overwriting stricter route policies", () => {
   const response = applySiteSecurityHeaders(new Response("ok", { headers: { "Cache-Control": "private, no-store" } }));
@@ -60,6 +62,12 @@ class MemoryStore {
 const owner = "straightupdigital@zohomail.com";
 const publishToken = "P".repeat(48);
 const syncToken = "S".repeat(64);
+const websitePiiEnv = {
+  CRM_PII_ENCRYPTION_KEYRING_JSON: JSON.stringify({ testenc: Buffer.alloc(32, 31).toString("base64url") }),
+  CRM_PII_ACTIVE_ENCRYPTION_KEY_ID: "testenc",
+  CRM_PII_LOOKUP_KEYRING_JSON: JSON.stringify({ testlookup: Buffer.alloc(32, 32).toString("base64url") }),
+  CRM_PII_ACTIVE_LOOKUP_KEY_ID: "testlookup",
+};
 const productionEnv = {
   APP_ENV: "production", RATE_LIMIT_HASH_SECRET: "synthetic-test-rate-salt-not-a-secret",
   AUDIT_REPORTS_ENABLED: "true", EMAIL_PROVIDER: "zoho-mail-api",
@@ -69,13 +77,13 @@ const productionEnv = {
   PUBLIC_REPORT_HOSTS: "reports.example.workers.dev",
 };
 const reportFixture = (businessName = "Example Business") => ({
-  schemaVersion: 1, businessName, website: "https://example.co.za/", location: "Port Alfred",
+  schemaVersion: 1, businessName, website: "https://example.co.za/", location: "South Africa",
   reportDate: "2026-11-16", summary: "A synthetic customer-safe summary.", scopeNote: "A preliminary public-signal review.",
   findings: [{ title: "Mobile text is hard to read", priority: "Start here", whatWeFound: "The text is too small.", whyItMatters: "Customers may leave.", whatToDo: "Increase type size and check contrast." }],
 });
 const enquiryPayload = (overrides = {}) => ({
   name: "Ada Example", business_name: "Example Business", website_url: "example.co.za",
-  email: "ada@example.co.za", phone: "046 000 0000", service_of_interest: "Website audit",
+  email: "ada@example.co.za", phone: "046 000 0000", service_of_interest: "Free six-category digital presence audit",
   message: "Please review the mobile experience and tell me what to fix.", consent_given: "yes",
   consent_text_version: "website-contact-v1", consent_timestamp: "2026-11-16T12:00:00.000Z",
   form_type: "contact", source: "/contact", started_at: String(Date.now() - 5_000), ...overrides,
@@ -102,6 +110,110 @@ test("enquiry failure does not create a CRM copy; storage failure does not undo 
   const store = new MemoryStore(); store.failEnquiryWrites = true; let mailed = 0;
   const accepted = await handleSubmitEnquiry(requestJson("https://site.example/api/enquiries", enquiryPayload(), { "cf-connecting-ip": "192.0.2.3" }), { APP_ENV: "test", RATE_LIMIT_HASH_SECRET: "unit-test-salt", FIRESTORE_PROJECT_ID: "synthetic-test", GOOGLE_FIRESTORE_SERVICE_ACCOUNT_JSON: "synthetic-test" }, publicDeps(store, { sendEnquiryEmail: async () => { mailed += 1; return { provider: "synthetic" }; } }));
   assert.equal(accepted.status, 200); assert.equal(mailed, 1); assert.equal(store.enquiries.size, 0);
+});
+
+test("website lead D1 intake is idempotent and an independent D1 failure cannot undo email or Firestore", async () => {
+  const store = new MemoryStore(); const batches = []; let mailed = 0;
+  const crmDb = {
+    prepare(sql) { return { sql, values: [], bind(...values) { this.values = values; return this; } }; },
+    async batch(statements) { batches.push(statements.map((statement) => ({ sql: statement.sql, values: [...statement.values] }))); return statements.map(() => ({ success: true, meta: { changes: 1 } })); },
+  };
+  const env = { APP_ENV: "production", RATE_LIMIT_HASH_SECRET: "unit-test-salt", FIRESTORE_PROJECT_ID: "synthetic-test", GOOGLE_FIRESTORE_SERVICE_ACCOUNT_JSON: "synthetic-test", ...websitePiiEnv, CRM_DB: crmDb };
+  const rotatedEnv = {
+    ...env,
+    CRM_PII_LOOKUP_KEYRING_JSON: JSON.stringify({ testlookup: Buffer.alloc(32, 32).toString("base64url"), testlookup2: Buffer.alloc(32, 33).toString("base64url") }),
+    CRM_PII_ACTIVE_LOOKUP_KEY_ID: "testlookup2",
+  };
+  let record = 0;
+  const deps = publicDeps(store, { newId: () => `synthetic-${++record}`, sendEnquiryEmail: async () => { mailed += 1; return { provider: "synthetic" }; } });
+  for (let i = 0; i < 2; i += 1) {
+    const response = await handleSubmitEnquiry(requestJson("https://site.example/api/enquiries", enquiryPayload(), { "cf-connecting-ip": "192.0.2.60" }), env, deps);
+    assert.equal(response.status, 200);
+  }
+  const rotatedResponse = await handleSubmitEnquiry(requestJson("https://site.example/api/enquiries", enquiryPayload(), { "cf-connecting-ip": "192.0.2.60" }), rotatedEnv, deps);
+  assert.equal(rotatedResponse.status, 200);
+  assert.equal(mailed, 3); assert.equal(store.enquiries.size, 3); assert.equal(batches.length, 3);
+  const baseValues = batches.map((batch) => batch[0].values);
+  const vaultValues = batches.map((batch) => batch[1].values);
+  assert.equal(baseValues[0][2], baseValues[1][2], "same-day duplicate submissions share the keyed D1 idempotency key");
+  assert.match(baseValues[0][2], /^hmac:v1:testlookup:/u);
+  assert.notEqual(baseValues[2][2], baseValues[0][2], "rotating the active HMAC key changes only the new row's opaque external ID");
+  assert.match(batches[2][0].sql, /WHERE NOT EXISTS \(SELECT 1 FROM crm_website_enquiries WHERE tenant_id=\? AND external_id IN \(\?,\?\)\)/u);
+  assert.ok(baseValues[2].slice(19).includes(baseValues[0][2]), "the rotated write checks the retained old-key HMAC before inserting");
+  for (const rawValue of ["ada@example.co.za", "Example Business", "046 000 0000", "Please review the mobile experience"]) assert.equal(baseValues[0][2].includes(rawValue), false);
+  assert.deepEqual(baseValues[0].slice(3, 9), ["", "", "", "", "", ""]);
+  assert.equal(baseValues[0][10], "website_inbound");
+  assert.equal(baseValues[0][17], "");
+  assert.match(vaultValues[0][2], /^enc:v2:testenc:/u);
+  assert.equal(vaultValues[0][2].includes("ada@example.co.za"), false);
+  const stored = JSON.parse(await decryptPii(websitePiiEnv, { tenantId: "straight-up-digital", entityType: "website_enquiry", entityId: baseValues[0][1] }, vaultValues[0][2]));
+  assert.deepEqual(stored, { businessName: "Example Business", contactName: "Ada Example", email: "ada@example.co.za", phone: "046 000 0000", message: "Please review the mobile experience and tell me what to fix.", serviceInterest: "Free six-category digital presence audit", websiteUrl: "https://example.co.za" });
+
+  const failingDb = { prepare() { return { bind() { return this; } }; }, async batch() { throw new Error("synthetic_d1_failure"); } };
+  const failResponse = await handleSubmitEnquiry(requestJson("https://site.example/api/enquiries", enquiryPayload({ message: "A second synthetic request needs a website review." }), { "cf-connecting-ip": "192.0.2.61" }), { ...env, CRM_DB: failingDb }, deps);
+  assert.equal(failResponse.status, 200); assert.equal(mailed, 4); assert.equal(store.enquiries.size, 4);
+
+  let blockedWrites = 0;
+  const blockedDb = { prepare() { return { bind() { return this; } }; }, async batch() { blockedWrites += 1; return []; } };
+  const noKeyEnv = { ...env, CRM_DB: blockedDb };
+  delete noKeyEnv.CRM_PII_ENCRYPTION_KEYRING_JSON;
+  delete noKeyEnv.CRM_PII_ACTIVE_ENCRYPTION_KEY_ID;
+  delete noKeyEnv.CRM_PII_LOOKUP_KEYRING_JSON;
+  delete noKeyEnv.CRM_PII_ACTIVE_LOOKUP_KEY_ID;
+  const noKeyResponse = await handleSubmitEnquiry(requestJson("https://site.example/api/enquiries", enquiryPayload({ message: "Synthetic no-key storage test." }), { "cf-connecting-ip": "192.0.2.62" }), noKeyEnv, deps);
+  assert.equal(noKeyResponse.status, 200);
+  assert.equal(blockedWrites, 0, "missing encryption or lookup keys must not write a partial/plaintext record");
+  assert.equal(mailed, 5);
+});
+
+test("unknown service values are rejected before delivery and never appear in logs", async () => {
+  const store = new MemoryStore(); let mailed = 0; const logs = [];
+  const originalLog = console.log; const originalWarn = console.warn;
+  console.log = (...args) => logs.push(args.join(" ")); console.warn = (...args) => logs.push(args.join(" "));
+  let response;
+  try {
+    response = await handleSubmitEnquiry(requestJson("https://site.example/api/enquiries", enquiryPayload({ service_of_interest: "private.person@example.co.za" }), { "cf-connecting-ip": "192.0.2.62" }), { APP_ENV: "test" }, publicDeps(store, { sendEnquiryEmail: async () => { mailed += 1; return { provider: "synthetic" }; } }));
+  } finally {
+    console.log = originalLog; console.warn = originalWarn;
+  }
+  assert.equal(response.status, 422); assert.equal(mailed, 0); assert.equal(store.enquiries.size, 0);
+  assert.equal(logs.join(" ").includes("private.person@example.co.za"), false);
+});
+
+test("successful intake logs contain no submitted service or contact fields", async () => {
+  const store = new MemoryStore(); const logs = [];
+  const originalLog = console.log; const originalWarn = console.warn;
+  console.log = (...args) => logs.push(args.join(" ")); console.warn = (...args) => logs.push(args.join(" "));
+  let response;
+  try {
+    response = await handleSubmitEnquiry(requestJson("https://site.example/api/enquiries", enquiryPayload(), { "cf-connecting-ip": "192.0.2.63" }), { APP_ENV: "test", RATE_LIMIT_HASH_SECRET: "unit-test-salt" }, publicDeps(store, { sendEnquiryEmail: async () => ({ provider: "synthetic" }) }));
+  } finally {
+    console.log = originalLog; console.warn = originalWarn;
+  }
+  assert.equal(response.status, 200);
+  const joined = logs.join(" ");
+  for (const value of ["Ada Example", "Example Business", "ada@example.co.za", "046 000 0000", "Free six-category digital presence audit", "Please review the mobile experience"]) {
+    assert.equal(joined.includes(value), false, `log unexpectedly contains ${value}`);
+  }
+  const delivered = logs.map((line) => { try { return JSON.parse(line); } catch { return null; } }).find((entry) => entry?.event === "enquiry_delivered");
+  assert.ok(delivered); assert.equal(Object.hasOwn(delivered, "service"), false);
+});
+
+test("Cloudflare console email transport logs metadata only", async () => {
+  const parsed = validateEnquiry(enquiryPayload()); assert.equal(parsed.ok, true);
+  if (!parsed.ok) return;
+  const logs = []; const originalLog = console.log; console.log = (...args) => logs.push(args.join(" "));
+  try {
+    await sendEnquiryEmail(parsed.value, { EMAIL_PROVIDER: "console" });
+  } finally {
+    console.log = originalLog;
+  }
+  assert.equal(logs.length, 1);
+  const entry = JSON.parse(logs[0]);
+  assert.deepEqual(Object.keys(entry).sort(), ["event", "form_type"]);
+  for (const value of ["Ada Example", "Example Business", "ada@example.co.za", "046 000 0000", "Free six-category digital presence audit", "Please review the mobile experience"]) {
+    assert.equal(logs[0].includes(value), false);
+  }
 });
 
 test("valid enquiry emails and returns success when Firestore service-account JSON is absent", async () => {
@@ -132,10 +244,21 @@ test("silent honeypot submissions are acknowledged without validation, email, or
 
 test("Firestore rate-limit failure falls back to local limiting and does not prevent email delivery", async () => {
   const store = new MemoryStore(); let mailed = 0;
-  store.incrementRateLimit = async () => { throw new FirestoreError(0, "authentication", "oauth_fetch", "network", new TypeError("Failed to fetch")); };
+  const marker = "private.person@example.co.za";
+  store.incrementRateLimit = async () => { throw new FirestoreError(0, "authentication", "oauth_fetch", "network", new TypeError(`Failed to fetch ${marker}`)); };
   const env = { APP_ENV: "production", RATE_LIMIT_HASH_SECRET: "unit-test-salt", FIRESTORE_PROJECT_ID: "synthetic-test", GOOGLE_FIRESTORE_SERVICE_ACCOUNT_JSON: "synthetic-test" };
-  const response = await handleSubmitEnquiry(requestJson("https://site.example/api/enquiries", enquiryPayload(), { "cf-connecting-ip": "192.0.2.31" }), env, publicDeps(store, { sendEnquiryEmail: async () => { mailed += 1; return { provider: "synthetic" }; } }));
+  const logs = []; const originalWarn = console.warn; console.warn = (...args) => logs.push(args.join(" "));
+  let response;
+  try {
+    response = await handleSubmitEnquiry(requestJson("https://site.example/api/enquiries", enquiryPayload(), { "cf-connecting-ip": "192.0.2.31" }), env, publicDeps(store, { sendEnquiryEmail: async () => { mailed += 1; return { provider: "synthetic" }; } }));
+  } finally {
+    console.warn = originalWarn;
+  }
   assert.equal(response.status, 200); assert.equal(mailed, 1); assert.equal(store.enquiries.size, 1);
+  const entry = JSON.parse(logs[0]);
+  assert.equal(entry.event, "enquiry_persistent_rate_limit_failed");
+  assert.equal(Object.hasOwn(entry, "oauth_error_message"), false);
+  assert.equal(logs.join(" ").includes(marker), false);
 });
 
 test("local hashed-IP fallback blocks a visitor above five requests in ten minutes", async () => {
@@ -209,7 +332,7 @@ test("private CRM sync uses stable 100-record pages and only acknowledges valida
   assert.equal(ack.status, 200); assert.deepEqual(await ack.json(), { deleted: 1 }); assert.equal(store.enquiries.size, 100);
 });
 
-test("protected rate-limit failure logs sanitized Firestore OAuth metadata only", async () => {
+test("protected rate-limit failure omits free-form Firestore exception messages", async () => {
   const store = new MemoryStore();
   const marker = "synthetic-secret-value";
   store.incrementRateLimit = async () => { throw new FirestoreError(0, "authentication", "oauth_fetch", "network", new TypeError(`fetch failed Bearer ${marker}`)); };
@@ -225,7 +348,7 @@ test("protected rate-limit failure logs sanitized Firestore OAuth metadata only"
     assert.equal(entry.firestore_stage, "oauth_fetch");
     assert.equal(entry.firestore_failure_type, "network");
     assert.equal(entry.oauth_error_name, "TypeError");
-    assert.equal(entry.oauth_error_message, "fetch failed Bearer [redacted]");
+    assert.equal(Object.hasOwn(entry, "oauth_error_message"), false);
     assert.doesNotMatch(logs.join(" "), new RegExp(marker));
   } finally {
     console.warn = originalWarn;
@@ -314,8 +437,8 @@ test("Zoho Mail API sends via HTTPS token, account lookup and create-message cal
     const url = new URL(input); calls.push({ url: url.toString(), method: init.method || "GET", headers: init.headers, body: init.body });
     if (url.hostname === "accounts.zoho.com") {
       const form = new URLSearchParams(String(init.body));
-      assert.equal(form.get("grant_type"), "client_credentials");
-      assert.equal(form.get("scope"), "ZohoMail.accounts.READ,ZohoMail.messages.CREATE");
+      assert.equal(form.get("grant_type"), "refresh_token");
+      assert.equal(form.get("refresh_token"), "synthetic-refresh-token");
       assert.equal(form.get("client_id"), "synthetic-client-id");
       assert.equal(form.get("client_secret"), "synthetic-client-secret");
       return Response.json({ access_token: "synthetic-access-token", expires_in: 3600, api_domain: "https://mail.zoho.com" });
@@ -337,7 +460,7 @@ test("Zoho Mail API sends via HTTPS token, account lookup and create-message cal
       name: "Synthetic QA", businessName: "TEST - ignore", websiteUrl: "https://example.co.za/", email: "synthetic@example.co.za", phone: "",
       service: "Contact", message: "Synthetic delivery test", consentGiven: true, consentTextVersion: "v1", consentTimestamp: "2026-11-18T00:00:00.000Z",
       formType: "contact", source: "/contact", turnstileToken: "", startedAt: Date.now() - 5_000,
-    }, { EMAIL_PROVIDER: "zoho-mail-api", ENQUIRY_TO_EMAIL: owner, ENQUIRY_FROM_EMAIL: owner, ZOHO_API_CLIENT_ID: "synthetic-client-id", ZOHO_API_CLIENT_SECRET: "synthetic-client-secret" });
+    }, { EMAIL_PROVIDER: "zoho-mail-api", ENQUIRY_TO_EMAIL: owner, ENQUIRY_FROM_EMAIL: owner, ZOHO_API_CLIENT_ID: "synthetic-client-id", ZOHO_API_CLIENT_SECRET: "synthetic-client-secret", ZOHO_API_REFRESH_TOKEN: "synthetic-refresh-token" });
     assert.equal(result.provider, "zoho-mail-api");
     assert.deepEqual(calls.map((call) => [new URL(call.url).hostname, call.method, new URL(call.url).pathname]), [
       ["accounts.zoho.com", "POST", "/oauth/v2/token"],
@@ -356,7 +479,7 @@ test("Zoho Mail API token failure stops before account lookup and does not discl
         name: "Synthetic", businessName: "Example", websiteUrl: "https://example.co.za/", email: "synthetic@example.co.za", phone: "",
         service: "Contact", message: "Test", consentGiven: true, consentTextVersion: "v1", consentTimestamp: "2026-11-18T00:00:00.000Z",
         formType: "contact", source: "/contact", turnstileToken: "", startedAt: Date.now() - 5_000,
-      }, { EMAIL_PROVIDER: "zoho-mail-api", ENQUIRY_TO_EMAIL: owner, ENQUIRY_FROM_EMAIL: owner, ZOHO_API_CLIENT_ID: "synthetic-client-id", ZOHO_API_CLIENT_SECRET: "synthetic-client-secret" }),
+      }, { EMAIL_PROVIDER: "zoho-mail-api", ENQUIRY_TO_EMAIL: owner, ENQUIRY_FROM_EMAIL: owner, ZOHO_API_CLIENT_ID: "synthetic-client-id", ZOHO_API_CLIENT_SECRET: "synthetic-client-secret", ZOHO_API_REFRESH_TOKEN: "synthetic-refresh-token" }),
       (error) => error.message === "zoho_oauth_http_401" && !error.message.includes("private upstream details"),
     );
     assert.equal(calls, 1);
