@@ -138,7 +138,11 @@ Synthetic regressions verify tied timestamps, cursor progression across 105 assi
 
 ## Read-only production gate check — 2 December 2026
 
-Read-only GET checks returned `{"ok":true,"env":"production"}` from `/api/health`, `{"complete":false,"configured":false}` from `/api/setup/status`, and HTTP 503 from `/api/contacts`. No login was attempted and no production D1 rows were read or changed. This confirms the live workflow gate is still closed; it does not establish CRM readiness. The current local code changes remain undeployed.
+Before the 3 December deployment, read-only GET checks returned `{"ok":true,"env":"production"}` from `/api/health`, `{"complete":false,"configured":false}` from `/api/setup/status`, and HTTP 503 from `/api/contacts`. No login was attempted and no production D1 rows were read or changed. This confirmed the live workflow gate was closed; it did not establish CRM readiness.
+
+## Merged release and deployment status — 3 December 2026
+
+PR #2 was merged to `main` at `05e587ba2eb76033959af1ffbf25289b6a787c3d`. Website and CRM Wrangler production dry runs both passed. The authenticated Cloudflare account matched the configured account ID. CRM Worker version `8eef92f5-be48-4fa4-96cc-24a60a2f56d9` was deployed using the project's Wrangler 4.163.0 with `CRM_PII_RELEASE_READY=false`; no database migration or production data write was requested. Post-deployment read-only checks returned HTTP 200 from `/api/health`, `{"complete":false,"configured":false}` from `/api/setup/status`, and HTTP 503 from `/api/contacts`; the one-time setup secret remains absent. No login or D1 row access was performed. The website was not deployed because its production config binds the EU CRM D1 database and its intake code writes incoming enquiries there; privacy/retention approval and controlled intake validation remain outstanding. Latest recorded website Worker version remains `e2495171-94c7-47f8-9dfa-335e64d11044`. Deployment does not establish customer readiness.
 
 ## Local pre-release review fixes — 2 December 2026
 
