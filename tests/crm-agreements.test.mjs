@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import worker from "../crm-worker/src/index.ts";
 import { encryptedUser, piiEnv } from "./crm-pii-test-helpers.mjs";
 
@@ -11,6 +12,15 @@ const terms = {
 };
 const sha = async value => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)))]
   .map(byte => byte.toString(16).padStart(2, "0")).join("");
+const agreementUi = readFileSync(new URL("../crm-worker/public/owner-agreements.js", import.meta.url), "utf8");
+
+test("owner agreement form proposes draft rates without bypassing signed-agreement verification", () => {
+  for (const [term, value] of Object.entries(terms)) {
+    assert.match(agreementUi, new RegExp(`${term}: ${value}`, "u"));
+  }
+  assert.match(agreementUi, /prefilled values are a proposed schedule matching the supplied draft, not an active agreement/u);
+  assert.match(agreementUi, /confirmSigned: form\.elements\.confirmSigned\.checked/u);
+});
 
 class AgreementD1 {
   agreements = [];

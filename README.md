@@ -14,6 +14,12 @@ A read-only local lead-import preflight was run at the owner's request: 2,755 co
 
 Paystack checkout is not active on the public website. Test-mode work does not establish production payment readiness. Do not configure live payment keys or represent checkout as available until end-to-end verification and explicit owner approval are complete.
 
+## Representative commission schedule
+
+The CRM now offers the supplied draft schedule as prefilled proposed terms for each representative: 35% once-off, 30% annual hosting, 100% of the first monthly hosting payment, 20% monthly hosting/retainer trails, a R200 Tier 1/2 audit-conversion bonus within 30 days, a 50% Tier 3 website-inbound multiplier, a 60-day clawback period and payout by the 7th. The supplied agreement is unsigned, so these values are not active until the owner verifies and records each representative's executed agreement.
+
+For a discounted website-plus-first-year-hosting bundle, one payment is proportionally allocated by the build and annual-hosting list prices. VAT and third-party pass-through amounts are also allocated proportionally, then the signed once-off and annual-hosting rates are applied to separate ledger rows. The allocation does not turn the bundle into two payment records. Migration `0010_bundle_commission_allocation.sql` and this commission implementation are pending production deployment; the CRM personal-data release gate remains closed.
+
 ## Stack and local development
 
 | Layer | Choice |

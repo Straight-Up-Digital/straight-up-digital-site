@@ -112,7 +112,11 @@ async function listFinance(db: D1Database, env: FinanceEnv): Promise<Response> {
       LEFT JOIN crm_payments p ON p.tenant_id=i.tenant_id AND p.invoice_id=i.id
       WHERE i.tenant_id=? GROUP BY i.tenant_id,i.id ORDER BY i.issued_on DESC LIMIT 500`).bind(TENANT).all<FinanceDbRow>(),
     db.prepare(`SELECT p.id,p.contact_id,p.invoice_id,cipher.ciphertext,contact_cipher.ciphertext contact_ciphertext,p.amount_cents,p.paid_on,p.method,p.payment_status,p.cleared_at,p.created_at,p.commission_item_type,p.commission_source_tier,
-      EXISTS (SELECT 1 FROM crm_commissions c WHERE c.tenant_id=p.tenant_id AND c.payment_id=p.id) commission_recorded
+      p.commission_bundle_build_list_cents,p.commission_bundle_annual_hosting_list_cents,
+      CASE WHEN p.commission_bundle_build_list_cents>0 AND p.commission_bundle_annual_hosting_list_cents>0 THEN
+        EXISTS (SELECT 1 FROM crm_commissions c WHERE c.tenant_id=p.tenant_id AND c.payment_id=p.id AND c.item_type='once_off')
+        AND EXISTS (SELECT 1 FROM crm_commissions c WHERE c.tenant_id=p.tenant_id AND c.payment_id=p.id AND c.item_type='annual_hosting')
+      ELSE EXISTS (SELECT 1 FROM crm_commissions c WHERE c.tenant_id=p.tenant_id AND c.payment_id=p.id) END commission_recorded
       FROM crm_payments p JOIN crm_contacts c ON c.tenant_id=p.tenant_id AND c.id=p.contact_id
       LEFT JOIN crm_pii_vault cipher ON cipher.tenant_id=p.tenant_id AND cipher.entity_type='payment' AND cipher.entity_id=p.id
       LEFT JOIN crm_pii_vault contact_cipher ON contact_cipher.tenant_id=c.tenant_id AND contact_cipher.entity_type='contact' AND contact_cipher.entity_id=c.id
@@ -194,11 +198,18 @@ async function recordPayment(request: Request, session: FinanceSession, db: D1Da
   const commissionItemType = typeof b.commissionItemType === "string" ? b.commissionItemType : "";
   const vatAmountCents = b.vatAmountCents === undefined ? 0 : b.vatAmountCents;
   const passThroughAmountCents = b.passThroughAmountCents === undefined ? 0 : b.passThroughAmountCents;
-  if (!onlyKeys(b, ["contactId", "invoiceId", "amountCents", "paidOn", "method", "reference", "notes", "commissionItemType", "vatAmountCents", "passThroughAmountCents"]) || typeof b.contactId !== "string" || b.contactId.length > 128
+  const bundleBuildListAmountCents = b.bundleBuildListAmountCents === undefined ? 0 : b.bundleBuildListAmountCents;
+  const bundleAnnualHostingListAmountCents = b.bundleAnnualHostingListAmountCents === undefined ? 0 : b.bundleAnnualHostingListAmountCents;
+  const hasBundleComponents = (typeof bundleBuildListAmountCents === "number" && bundleBuildListAmountCents > 0)
+    || (typeof bundleAnnualHostingListAmountCents === "number" && bundleAnnualHostingListAmountCents > 0);
+  if (!onlyKeys(b, ["contactId", "invoiceId", "amountCents", "paidOn", "method", "reference", "notes", "commissionItemType", "vatAmountCents", "passThroughAmountCents", "bundleBuildListAmountCents", "bundleAnnualHostingListAmountCents"]) || typeof b.contactId !== "string" || b.contactId.length > 128
       || (b.invoiceId !== undefined && b.invoiceId !== "" && typeof b.invoiceId !== "string") || !validCents(b.amountCents) || !validDate(b.paidOn)
       || (b.commissionItemType !== undefined && typeof b.commissionItemType !== "string") || !["", "once_off", "annual_hosting", "monthly_hosting_first", "monthly_hosting_trail", "retainer_trail"].includes(commissionItemType)
       || !validCents(vatAmountCents, true) || !validCents(passThroughAmountCents, true) || vatAmountCents + passThroughAmountCents > b.amountCents
       || (commissionItemType !== "" && vatAmountCents + passThroughAmountCents >= b.amountCents)
+      || (b.bundleBuildListAmountCents !== undefined && !validCents(bundleBuildListAmountCents, true))
+      || (b.bundleAnnualHostingListAmountCents !== undefined && !validCents(bundleAnnualHostingListAmountCents, true))
+      || (hasBundleComponents && (commissionItemType !== "once_off" || !validCents(bundleBuildListAmountCents) || !validCents(bundleAnnualHostingListAmountCents)))
       || (b.method !== undefined && (typeof b.method !== "string" || !PAYMENT_METHODS.includes(b.method))) || (b.reference !== undefined && (typeof b.reference !== "string" || b.reference.length > 200))
       || (b.notes !== undefined && (typeof b.notes !== "string" || b.notes.length > 2000))) return fail(400, "Enter a contact, positive amount in cents, valid payment date, and valid optional details");
   const contact = await db.prepare("SELECT id,assigned_user_id,lead_source_tier,source FROM crm_contacts WHERE tenant_id=? AND id=?")
@@ -216,11 +227,13 @@ async function recordPayment(request: Request, session: FinanceSession, db: D1Da
   const encrypted = await encryptVaultPayload(env, context, { reference: b.reference || "", notes: b.notes || "" });
   const paymentBindings = [TENANT, id, b.contactId, invoiceId, b.amountCents, b.paidOn, b.method || "manual", "", "", now,
     vatAmountCents, passThroughAmountCents, commissionItemType, commissionItemType ? (contact.assigned_user_id || "") : "",
-    commissionItemType ? contact.lead_source_tier : "unknown", commissionItemType ? contact.source : ""] as const;
+    commissionItemType ? contact.lead_source_tier : "unknown", commissionItemType ? contact.source : "",
+    bundleBuildListAmountCents, bundleAnnualHostingListAmountCents] as const;
   const paymentInsert = invoiceId
     ? db.prepare(`INSERT INTO crm_payments (tenant_id,id,contact_id,invoice_id,amount_cents,paid_on,method,reference,notes,created_at,
-        vat_amount_cents,pass_through_amount_cents,commission_item_type,commission_user_id,commission_source_tier,commission_source_type,payment_status)
-      SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'unverified'
+        vat_amount_cents,pass_through_amount_cents,commission_item_type,commission_user_id,commission_source_tier,commission_source_type,
+        commission_bundle_build_list_cents,commission_bundle_annual_hosting_list_cents,payment_status)
+      SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'unverified'
       WHERE EXISTS (
         SELECT 1 FROM crm_invoices i
         WHERE i.tenant_id=? AND i.id=? AND i.contact_id=? AND i.status<>'void'
@@ -232,8 +245,9 @@ async function recordPayment(request: Request, session: FinanceSession, db: D1Da
       )`)
       .bind(...paymentBindings, TENANT, invoiceId, b.contactId, b.amountCents)
     : db.prepare(`INSERT INTO crm_payments (tenant_id,id,contact_id,invoice_id,amount_cents,paid_on,method,reference,notes,created_at,
-        vat_amount_cents,pass_through_amount_cents,commission_item_type,commission_user_id,commission_source_tier,commission_source_type,payment_status)
-      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'unverified')`)
+        vat_amount_cents,pass_through_amount_cents,commission_item_type,commission_user_id,commission_source_tier,commission_source_type,
+        commission_bundle_build_list_cents,commission_bundle_annual_hosting_list_cents,payment_status)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'unverified')`)
       .bind(...paymentBindings);
   const paymentVault = vaultUpsertStatement(db, context, encrypted, now, {
     sql: "EXISTS (SELECT 1 FROM crm_payments WHERE tenant_id=? AND id=?)",

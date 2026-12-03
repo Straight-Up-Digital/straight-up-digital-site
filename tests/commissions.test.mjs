@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { calculateCommission } from "../crm-worker/src/commissions.ts";
+import { calculateBundleCommission, calculateCommission } from "../crm-worker/src/commissions.ts";
 
 const agreement = (userId = "synthetic-rep-1") => ({
   id: "synthetic-agreement-1", version: "2026-11", userId, verifiedAt: "2026-11-01T00:00:00.000Z",
@@ -96,4 +96,45 @@ test("commission excludes VAT and pass-through fees, and declines non-cleared or
   assert.equal(r.eligible && r.baseCommissionCents, 35000);
   assert.deepEqual(calculateCommission(base({ amountCents: 20000, vatCents: 10000, passThroughCents: 10000 })), { eligible: false, reason: "no_net_collected_revenue" });
   assert.deepEqual(calculateCommission(base({ clearedAt: "" })), { eligible: false, reason: "cleared_payment_required" });
+});
+
+test("discounted website bundle allocates its paid amount by list price and applies build and annual rates separately", () => {
+  const result = calculateBundleCommission({
+    ...base({ amountCents: 455000, bonusAvailable: true, auditConversionDays: 30, auditConversionId: "synthetic-bundle-audit" }),
+    buildListAmountCents: 350000,
+    annualHostingListAmountCents: 129000,
+  });
+  assert.equal(result.eligible, true);
+  if (!result.eligible) return;
+  assert.deepEqual(result.components.map(({ item, result: component }) => ({
+    item, net: component.netCollectedCents, base: component.baseCommissionCents, bonus: component.auditBonusCents,
+  })), [
+    { item: "once_off", net: 332463, base: 116362, bonus: 20000 },
+    { item: "annual_hosting", net: 122537, base: 36761, bonus: 0 },
+  ]);
+});
+
+test("bundle allocation proportionally excludes VAT and pass-through fees and suppresses Tier 3 audit bonuses", () => {
+  const result = calculateBundleCommission({
+    ...base({
+      amountCents: 455000, vatCents: 45500, passThroughCents: 10000, leadTier: "tier3",
+      leadSource: "website_inbound", bonusAvailable: true, auditConversionDays: 5, auditConversionId: "synthetic-bundle-audit",
+    }),
+    buildListAmountCents: 350000,
+    annualHostingListAmountCents: 129000,
+  });
+  assert.equal(result.eligible, true);
+  if (!result.eligible) return;
+  assert.deepEqual(result.components.map(({ item, result: component }) => ({
+    item, net: component.netCollectedCents, vat: component.vatExcludedCents,
+    passThrough: component.passThroughExcludedCents, bonus: component.auditBonusCents,
+  })), [
+    { item: "once_off", net: 291910, vat: 33246, passThrough: 7307, bonus: 0 },
+    { item: "annual_hosting", net: 107590, vat: 12254, passThrough: 2693, bonus: 0 },
+  ]);
+  assert.deepEqual(calculateBundleCommission({
+    ...base(),
+    buildListAmountCents: 0,
+    annualHostingListAmountCents: 129000,
+  }), { eligible: false, reason: "invalid_bundle_components" });
 });
