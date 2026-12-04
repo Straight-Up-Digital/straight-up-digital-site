@@ -787,3 +787,17 @@ body:not(.has-scrolled) .floating-actions { visibility:hidden; pointer-events:no
   .hero-laptop { right:1%; bottom:2%; width:min(47%,220px); opacity:.55; }
   .site-footer__brand img { width:min(280px,100%); }
 }
+
+/* Readability: the intro text in the right column sits on a dark glass panel so it never fights the globe artwork. */
+@media (min-width: 961px) {
+  .page-hero__lede {
+    padding: clamp(18px, 2vw, 28px);
+    border: 1px solid rgba(183, 255, 0, .22);
+    border-radius: 14px;
+    background: rgba(5, 8, 6, .78);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+    box-shadow: 0 18px 50px -24px rgba(0, 0, 0, .9);
+    text-shadow: none;
+  }
+}

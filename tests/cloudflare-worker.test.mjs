@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { handleSubmitEnquiry, handleClientReport } from "../cloudflare/public-routes.ts";
 import { handleCrmEnquiries, handlePublishReport } from "../cloudflare/private-routes.ts";
 import { createReportKey } from "../cloudflare/storage.ts";
-import { EmailConfigError, sendEnquiryEmail } from "../cloudflare/email.ts";
+import { EmailConfigError, safeZohoFailure, sendEnquiryEmail } from "../cloudflare/email.ts";
 import { validateEnquiry } from "../shared/validation.mts";
 import { runDailyCleanup } from "../cloudflare/scheduled.ts";
 import { applySiteSecurityHeaders } from "../cloudflare/response-headers.ts";
@@ -215,6 +215,35 @@ test("Cloudflare console email transport logs metadata only", async () => {
     assert.equal(logs[0].includes(value), false);
   }
 });
+
+test("Zoho delivery diagnostics are allowlisted, sanitized, and private from the public response", async () => {
+  const store = new MemoryStore(); const logs = []; const originalLog = console.log;
+  console.log = (...args) => logs.push(args.join(" "));
+  try {
+    const response = await handleSubmitEnquiry(
+      requestJson("https://site.example/api/enquiries", enquiryPayload(), { Accept: "application/json", "cf-connecting-ip": "192.0.2.34" }),
+      { APP_ENV: "production", RATE_LIMIT_HASH_SECRET: "unit-test-salt", EMAIL_PROVIDER: "zoho-mail-api" },
+      publicDeps(store, { sendEnquiryEmail: async () => { throw new Error("zoho_message_http_403"); } }),
+    );
+    assert.equal(response.status, 502);
+    const body = await response.json();
+    assert.equal(body.code, "delivery_failed");
+    assert.match(body.message, /Nothing was sent/);
+    assert.doesNotMatch(JSON.stringify(body), /zoho_|403/);
+    const entry = logs.map((line) => JSON.parse(line)).find((item) => item.event === "enquiry_failed");
+    assert.deepEqual(entry, {
+      event: "enquiry_failed", form_type: "contact", zoho_failure_stage: "message",
+      zoho_failure_category: "http_error", zoho_http_status: 403,
+    });
+    assert.doesNotMatch(logs.join(" "), /zoho_message_http_403|Bearer synthetic-secret|ada@example\.co\.za/);
+  } finally { console.log = originalLog; }
+
+  assert.deepEqual(safeZohoFailure(new Error("zoho_message_http_403")), { stage: "message", category: "http_error", httpStatus: 403 });
+  assert.equal(safeZohoFailure(new Error("zoho_message_http_403 Bearer synthetic-secret")), null);
+  assert.equal(safeZohoFailure(new Error("zoho_accounts_http_999")), null);
+  assert.equal(safeZohoFailure(new Error("arbitrary upstream response")), null);
+});
+
 
 test("valid enquiry emails and returns success when Firestore service-account JSON is absent", async () => {
   const store = new MemoryStore(); let mailed = 0; let firestoreRateCalls = 0;
@@ -437,8 +466,8 @@ test("Zoho Mail API sends via HTTPS token, account lookup and create-message cal
     const url = new URL(input); calls.push({ url: url.toString(), method: init.method || "GET", headers: init.headers, body: init.body });
     if (url.hostname === "accounts.zoho.com") {
       const form = new URLSearchParams(String(init.body));
-      assert.equal(form.get("grant_type"), "refresh_token");
-      assert.equal(form.get("refresh_token"), "synthetic-refresh-token");
+      assert.equal(form.get("grant_type"), "client_credentials");
+      assert.equal(form.get("scope"), "ZohoMail.accounts.READ,ZohoMail.messages.CREATE");
       assert.equal(form.get("client_id"), "synthetic-client-id");
       assert.equal(form.get("client_secret"), "synthetic-client-secret");
       return Response.json({ access_token: "synthetic-access-token", expires_in: 3600, api_domain: "https://mail.zoho.com" });
@@ -450,7 +479,12 @@ test("Zoho Mail API sends via HTTPS token, account lookup and create-message cal
     if (url.hostname === "mail.zoho.com" && url.pathname === "/api/accounts/synthetic-account-id/messages") {
       const body = JSON.parse(String(init.body));
       assert.equal(body.fromAddress, owner); assert.equal(body.toAddress, owner); assert.equal(body.mailFormat, "html");
+      assert.equal(body.replyTo, undefined);
+      assert.equal(body.subject, "New enquiry: TEST - ignore");
       assert.match(body.content, /New enquiry/);
+      assert.match(body.content, /href="mailto:synthetic@example\.co\.za\?subject=Re%3A%20New%20enquiry%3A%20TEST%20-%20ignore"/);
+      assert.match(body.content, /Reply to this enquiry/);
+      assert.doesNotMatch(body.content, /[\u2014\u2013]/);
       return Response.json({ status: { code: 200, description: "success" } });
     }
     throw new Error("unexpected synthetic API request");
@@ -460,13 +494,90 @@ test("Zoho Mail API sends via HTTPS token, account lookup and create-message cal
       name: "Synthetic QA", businessName: "TEST - ignore", websiteUrl: "https://example.co.za/", email: "synthetic@example.co.za", phone: "",
       service: "Contact", message: "Synthetic delivery test", consentGiven: true, consentTextVersion: "v1", consentTimestamp: "2026-11-18T00:00:00.000Z",
       formType: "contact", source: "/contact", turnstileToken: "", startedAt: Date.now() - 5_000,
-    }, { EMAIL_PROVIDER: "zoho-mail-api", ENQUIRY_TO_EMAIL: owner, ENQUIRY_FROM_EMAIL: owner, ZOHO_API_CLIENT_ID: "synthetic-client-id", ZOHO_API_CLIENT_SECRET: "synthetic-client-secret", ZOHO_API_REFRESH_TOKEN: "synthetic-refresh-token" });
+    }, { EMAIL_PROVIDER: "zoho-mail-api", ENQUIRY_TO_EMAIL: owner, ENQUIRY_FROM_EMAIL: owner, ZOHO_API_CLIENT_ID: "synthetic-client-id", ZOHO_API_CLIENT_SECRET: "synthetic-client-secret" });
     assert.equal(result.provider, "zoho-mail-api");
     assert.deepEqual(calls.map((call) => [new URL(call.url).hostname, call.method, new URL(call.url).pathname]), [
       ["accounts.zoho.com", "POST", "/oauth/v2/token"],
       ["mail.zoho.com", "GET", "/api/accounts"],
       ["mail.zoho.com", "POST", "/api/accounts/synthetic-account-id/messages"],
     ]);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("Zoho Mail API selects an exact confirmed mailbox alias from account metadata", async () => {
+  const originalFetch = globalThis.fetch; const alias = "hello@straightupdigital.co.za";
+  globalThis.fetch = async (input, init = {}) => {
+    const url = new URL(input);
+    if (url.hostname === "accounts.zoho.com") return Response.json({ access_token: "synthetic-access-token" });
+    if (url.hostname === "mail.zoho.com" && url.pathname === "/api/accounts") return Response.json({ status: { code: 200 }, data: [{
+      accountId: "synthetic-account-id", primaryEmailAddress: owner,
+      emailAddress: [
+        { mailId: owner, isAlias: false, isPrimary: true, isConfirmed: true },
+        { mailId: alias, isAlias: true, isPrimary: false, isConfirmed: true },
+      ],
+    }] });
+    if (url.hostname === "mail.zoho.com" && url.pathname === "/api/accounts/synthetic-account-id/messages") {
+      const body = JSON.parse(String(init.body));
+      assert.equal(body.fromAddress, alias); assert.equal(body.toAddress, owner);
+      return Response.json({ status: { code: 200, description: "success" } });
+    }
+    throw new Error("unexpected synthetic API request");
+  };
+  try {
+    const result = await sendEnquiryEmail({
+      name: "Synthetic", businessName: "Alias test", websiteUrl: "", email: "synthetic@example.co.za", phone: "",
+      service: "Contact", message: "Synthetic alias authorization test", consentGiven: true, consentTextVersion: "v1", consentTimestamp: "2026-11-28T00:00:00.000Z",
+      formType: "contact", source: "/contact", turnstileToken: "", startedAt: Date.now() - 5_000,
+    }, { EMAIL_PROVIDER: "zoho-mail-api", ENQUIRY_TO_EMAIL: owner, ENQUIRY_FROM_EMAIL: alias, ZOHO_API_CLIENT_ID: "synthetic-client-id", ZOHO_API_CLIENT_SECRET: "synthetic-client-secret" });
+    assert.equal(result.provider, "zoho-mail-api");
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("Zoho Mail API accepts a verified active external Send Mail As identity", async () => {
+  const originalFetch = globalThis.fetch; const alias = "hello@straightupdigital.co.za";
+  globalThis.fetch = async (input, init = {}) => {
+    const url = new URL(input);
+    if (url.hostname === "accounts.zoho.com") return Response.json({ access_token: "synthetic-access-token" });
+    if (url.hostname === "mail.zoho.com" && url.pathname === "/api/accounts") return Response.json({ status: { code: 200 }, data: [{
+      accountId: "synthetic-account-id", primaryEmailAddress: owner,
+      sendMailDetails: [{ fromAddress: alias, mode: "extfrom", status: true, validated: true }],
+    }] });
+    if (url.hostname === "mail.zoho.com" && url.pathname === "/api/accounts/synthetic-account-id/messages") {
+      const body = JSON.parse(String(init.body));
+      assert.equal(body.fromAddress, alias); assert.equal(body.toAddress, owner);
+      return Response.json({ status: { code: 200, description: "success" } });
+    }
+    throw new Error("unexpected synthetic API request");
+  };
+  try {
+    const result = await sendEnquiryEmail({
+      name: "Synthetic", businessName: "Verified external sender test", websiteUrl: "", email: "synthetic@example.co.za", phone: "",
+      service: "Contact", message: "Synthetic verified external identity test", consentGiven: true, consentTextVersion: "v1", consentTimestamp: "2026-11-28T00:00:00.000Z",
+      formType: "contact", source: "/contact", turnstileToken: "", startedAt: Date.now() - 5_000,
+    }, { EMAIL_PROVIDER: "zoho-mail-api", ENQUIRY_TO_EMAIL: owner, ENQUIRY_FROM_EMAIL: alias, ZOHO_API_CLIENT_ID: "synthetic-client-id", ZOHO_API_CLIENT_SECRET: "synthetic-client-secret" });
+    assert.equal(result.provider, "zoho-mail-api");
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("Zoho Mail API refuses an unverified external From identity before sending", async () => {
+  const originalFetch = globalThis.fetch; const alias = "hello@straightupdigital.co.za"; let calls = 0;
+  globalThis.fetch = async (input) => {
+    calls += 1; const url = new URL(input);
+    if (url.hostname === "accounts.zoho.com") return Response.json({ access_token: "synthetic-access-token" });
+    if (url.hostname === "mail.zoho.com" && url.pathname === "/api/accounts") return Response.json({ status: { code: 200 }, data: [{
+      accountId: "synthetic-account-id", primaryEmailAddress: owner,
+      emailAddress: [{ mailId: alias, isAlias: true, isPrimary: false, isConfirmed: false }],
+      sendMailDetails: [{ fromAddress: alias, mode: "extfrom", status: true, validated: false }],
+    }] });
+    throw new Error("unverified sender must not reach the send endpoint");
+  };
+  try {
+    await assert.rejects(() => sendEnquiryEmail({
+      name: "Synthetic", businessName: "Unverified alias test", websiteUrl: "", email: "synthetic@example.co.za", phone: "",
+      service: "Contact", message: "Synthetic negative authorization test", consentGiven: true, consentTextVersion: "v1", consentTimestamp: "2026-11-28T00:00:00.000Z",
+      formType: "contact", source: "/contact", turnstileToken: "", startedAt: Date.now() - 5_000,
+    }, { EMAIL_PROVIDER: "zoho-mail-api", ENQUIRY_TO_EMAIL: owner, ENQUIRY_FROM_EMAIL: alias, ZOHO_API_CLIENT_ID: "synthetic-client-id", ZOHO_API_CLIENT_SECRET: "synthetic-client-secret" }), (error) => error.message === "zoho_sender_identity_not_authorized");
+    assert.equal(calls, 2, "the send API must not be called for an unverified sender");
   } finally { globalThis.fetch = originalFetch; }
 });
 
@@ -479,9 +590,10 @@ test("Zoho Mail API token failure stops before account lookup and does not discl
         name: "Synthetic", businessName: "Example", websiteUrl: "https://example.co.za/", email: "synthetic@example.co.za", phone: "",
         service: "Contact", message: "Test", consentGiven: true, consentTextVersion: "v1", consentTimestamp: "2026-11-18T00:00:00.000Z",
         formType: "contact", source: "/contact", turnstileToken: "", startedAt: Date.now() - 5_000,
-      }, { EMAIL_PROVIDER: "zoho-mail-api", ENQUIRY_TO_EMAIL: owner, ENQUIRY_FROM_EMAIL: owner, ZOHO_API_CLIENT_ID: "synthetic-client-id", ZOHO_API_CLIENT_SECRET: "synthetic-client-secret", ZOHO_API_REFRESH_TOKEN: "synthetic-refresh-token" }),
+      }, { EMAIL_PROVIDER: "zoho-mail-api", ENQUIRY_TO_EMAIL: owner, ENQUIRY_FROM_EMAIL: owner, ZOHO_API_CLIENT_ID: "synthetic-client-id", ZOHO_API_CLIENT_SECRET: "synthetic-client-secret" }),
       (error) => error.message === "zoho_oauth_http_401" && !error.message.includes("private upstream details"),
     );
     assert.equal(calls, 1);
   } finally { globalThis.fetch = originalFetch; }
 });
+

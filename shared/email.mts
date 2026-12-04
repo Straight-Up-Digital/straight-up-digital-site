@@ -39,7 +39,7 @@ const labelForType = (type: CleanEnquiry["formType"], service = ""): string =>
 function buildContent(enquiry: CleanEnquiry) {
   const label = labelForType(enquiry.formType, enquiry.service);
   const subject = cleanHeader(
-    `New ${label} — ${enquiry.businessName || "website visitor"}`,
+    `New ${label} - ${enquiry.businessName || "website visitor"}`,
   );
 
   const rows: [string, string][] = [
