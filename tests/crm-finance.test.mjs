@@ -75,8 +75,8 @@ class FinanceD1 {
               && !["refunded", "reversed"].includes(row.payment_status)).reduce((sum, row) => sum + row.amount_cents, 0);
             if (!invoice || invoice.amount_cents - paid < values.at(-1)) return { success: true, meta: { changes: 0 } };
           }
-          const [tenant, id, contact_id, invoice_id, amount_cents, paid_on, method, reference, notes, created_at, vat_amount_cents, pass_through_amount_cents, commission_item_type, commission_user_id, commission_source_tier, commission_source_type] = values;
-          db.payments.push({ tenant, id, contact_id, invoice_id, amount_cents, paid_on, method, reference, notes, created_at, vat_amount_cents, pass_through_amount_cents, commission_item_type, commission_user_id, commission_source_tier, commission_source_type, payment_status: "unverified" });
+          const [tenant, id, contact_id, invoice_id, amount_cents, paid_on, method, reference, notes, created_at, vat_amount_cents, pass_through_amount_cents, commission_item_type, commission_user_id, commission_source_tier, commission_source_type, commission_bundle_build_list_cents, commission_bundle_annual_hosting_list_cents] = values;
+          db.payments.push({ tenant, id, contact_id, invoice_id, amount_cents, paid_on, method, reference, notes, created_at, vat_amount_cents, pass_through_amount_cents, commission_item_type, commission_user_id, commission_source_tier, commission_source_type, commission_bundle_build_list_cents, commission_bundle_annual_hosting_list_cents, payment_status: "unverified" });
         } else if (sql.includes("INSERT INTO crm_recurring_items")) {
           const [tenant, id, contact_id, item_type, description, amount_cents, frequency, next_due_on, created_at] = values;
           db.recurring.push({ tenant, id, contact_id, item_type, description, amount_cents, frequency, next_due_on, active: 1, created_at });
@@ -183,9 +183,44 @@ test("recorded payment snapshots its commission basis but stays unverified and c
   assert.equal(saved.commission_user_id, "synthetic-rep");
   assert.equal(saved.commission_source_tier, "tier1");
   assert.equal(saved.commission_source_type, "crm_outbound");
+  assert.equal(saved.commission_bundle_build_list_cents, 0);
+  assert.equal(saved.commission_bundle_annual_hosting_list_cents, 0);
   assert.equal(db.invoices[0].status, "issued");
   assert.equal(db.audits.length, 1);
   assert.equal(db.calls.some(x => /INSERT INTO crm_commissions/u.test(x.sql)), false);
+});
+
+test("bundle payment snapshots both component list prices for separate commission rates", async () => {
+  const { db, sessionToken, csrfToken } = await seed();
+  const response = await worker.fetch(request("/api/admin/payments", {
+    sessionToken, csrfToken,
+    body: {
+      contactId: "synthetic-client", amountCents: 455000, paidOn: "2026-11-25",
+      commissionItemType: "once_off", bundleBuildListAmountCents: 350000,
+      bundleAnnualHostingListAmountCents: 129000,
+    },
+  }), env(db));
+  assert.equal(response.status, 201, await response.clone().text());
+  const saved = db.payments.at(-1);
+  assert.equal(saved.commission_item_type, "once_off");
+  assert.equal(saved.commission_bundle_build_list_cents, 350000);
+  assert.equal(saved.commission_bundle_annual_hosting_list_cents, 129000);
+  assert.equal(saved.payment_status, "unverified");
+  assert.equal(db.calls.some(call => /INSERT INTO crm_commissions/u.test(call.sql)), false);
+});
+
+test("bundle allocation rejects missing component prices and non-once-off categories", async () => {
+  const { db, sessionToken, csrfToken } = await seed();
+  const baseBody = { contactId: "synthetic-client", amountCents: 455000, paidOn: "2026-11-25" };
+  let response = await worker.fetch(request("/api/admin/payments", {
+    sessionToken, csrfToken, body: { ...baseBody, commissionItemType: "once_off", bundleBuildListAmountCents: 350000 },
+  }), env(db));
+  assert.equal(response.status, 400);
+  response = await worker.fetch(request("/api/admin/payments", {
+    sessionToken, csrfToken, body: { ...baseBody, commissionItemType: "annual_hosting", bundleBuildListAmountCents: 350000, bundleAnnualHostingListAmountCents: 129000 },
+  }), env(db));
+  assert.equal(response.status, 400);
+  assert.equal(db.payments.length, 1);
 });
 
 test("payment recording rejects overpayment, invalid dates, and mismatched contacts", async () => {

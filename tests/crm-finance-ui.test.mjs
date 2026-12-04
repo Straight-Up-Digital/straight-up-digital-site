@@ -20,7 +20,16 @@ test("owner billing shows overdue and next-30-day renewal reminders without incl
     { id: "far", contact_id: "client", item_type: "retainer", description: "Far renewal", amount_cents: 7000, frequency: "monthly", next_due_on: "2027-01-02", active: 1 },
     { id: "inactive", contact_id: "client", item_type: "hosting", description: "Inactive renewal", amount_cents: 1000, frequency: "annual", next_due_on: "2026-12-01", active: 0 },
   ];
-  const finance = { quotes: [], invoices: [], payments: [], recurring, projects: [] };
+  const finance = {
+    quotes: [], invoices: [],
+    payments: [{
+      id: "bundle-payment", invoice_id: "bundle-invoice", amount_cents: 455000, paid_on: "2026-12-01",
+      method: "eft", payment_status: "cleared", cleared_at: "2026-12-01T10:00:00.000Z",
+      commission_item_type: "once_off", commission_bundle_build_list_cents: 350000,
+      commission_bundle_annual_hosting_list_cents: 129000, commission_recorded: false,
+    }],
+    recurring, projects: [],
+  };
   const fixedInstant = "2026-12-02T10:00:00.000Z";
   class FixedDate extends Date {
     constructor(...args) { super(...(args.length ? args : [fixedInstant])); }
@@ -59,6 +68,10 @@ test("owner billing shows overdue and next-30-day renewal reminders without incl
   assert.match(reminderSection, /Due in 30 days/u);
   assert.doesNotMatch(reminderSection, /Far renewal|Inactive renewal/u);
   assert.match(content.innerHTML, /No messages are sent and no payment is processed automatically/u);
+  assert.match(content.innerHTML, /Build list price before bundle discount/u);
+  assert.match(content.innerHTML, /Annual hosting list price before bundle discount/u);
+  assert.match(content.innerHTML, /Website \+ annual hosting bundle/u);
+  assert.match(content.innerHTML, /Recheck commission/u);
 });
 
 test("dashboard pipeline summary renders scoped aggregate values", () => {

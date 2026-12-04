@@ -37,9 +37,15 @@ export type CommissionInput = {
   auditConversionDays?: number | null;
   auditConversionId?: string | null;
 };
+export type BundleCommissionInput = Omit<CommissionInput, "item"> & {
+  buildListAmountCents: number;
+  annualHostingListAmountCents: number;
+};
 export type CommissionResult = {
   eligible: true;
   netCollectedCents: number;
+  vatExcludedCents: number;
+  passThroughExcludedCents: number;
   rateBps: number;
   sourceMultiplierBps: number;
   baseCommissionCents: number;
@@ -51,6 +57,9 @@ export type CommissionResult = {
   clawbackUntil: string;
   auditConversionId: string | null;
 } | { eligible: false; reason: string };
+export type BundleCommissionResult =
+  | { eligible: true; components: Array<{ item: "once_off" | "annual_hosting"; result: Extract<CommissionResult, { eligible: true }> }> }
+  | { eligible: false; reason: string };
 
 const DENIED = (reason: string): CommissionResult => ({ eligible: false, reason });
 const dateOnly = (date: Date): string => date.toISOString().slice(0, 10);
@@ -66,6 +75,10 @@ function validTimestamp(value: string): boolean {
 }
 function moneyRate(baseCents: number, rateBps: number): number {
   return Math.floor((baseCents * rateBps + 5_000) / 10_000);
+}
+function proportionalShare(total: number, weight: number, totalWeight: bigint): number {
+  const numerator = BigInt(total) * BigInt(weight);
+  return Number((numerator + totalWeight / 2n) / totalWeight);
 }
 function validTerms(t: AgreementTerms): boolean {
   return [t.once_off_bps, t.annual_hosting_bps, t.monthly_hosting_first_bps, t.monthly_hosting_trail_bps, t.retainer_trail_bps, t.audit_conversion_bonus_cents, t.audit_conversion_days, t.tier3_multiplier_bps, t.clawback_days, t.payout_day].every(Number.isSafeInteger)
@@ -121,6 +134,8 @@ export function calculateCommission(input: CommissionInput): CommissionResult {
   return {
     eligible: true,
     netCollectedCents: net,
+    vatExcludedCents: input.vatCents,
+    passThroughExcludedCents: input.passThroughCents,
     rateBps,
     sourceMultiplierBps,
     baseCommissionCents,
@@ -132,4 +147,53 @@ export function calculateCommission(input: CommissionInput): CommissionResult {
     clawbackUntil: dateOnly(clawback),
     auditConversionId: auditBonusCents > 0 ? auditId : null,
   };
+}
+
+/**
+ * Split a single bundle payment in proportion to its undiscounted build and
+ * first-year hosting prices, then apply each signed-agreement rate separately.
+ */
+export function calculateBundleCommission(input: BundleCommissionInput): BundleCommissionResult {
+  if (!Number.isSafeInteger(input.buildListAmountCents) || input.buildListAmountCents <= 0
+    || !Number.isSafeInteger(input.annualHostingListAmountCents) || input.annualHostingListAmountCents <= 0) {
+    return { eligible: false, reason: "invalid_bundle_components" };
+  }
+  if (!Number.isSafeInteger(input.amountCents) || !Number.isSafeInteger(input.vatCents) || !Number.isSafeInteger(input.passThroughCents)
+    || input.amountCents <= 0 || input.vatCents < 0 || input.passThroughCents < 0
+    || input.vatCents + input.passThroughCents >= input.amountCents) {
+    return { eligible: false, reason: input.amountCents - input.vatCents - input.passThroughCents <= 0 ? "no_net_collected_revenue" : "invalid_payment_amount" };
+  }
+
+  const buildWeight = BigInt(input.buildListAmountCents);
+  const hostingWeight = BigInt(input.annualHostingListAmountCents);
+  const totalWeight = buildWeight + hostingWeight;
+  const buildAmount = proportionalShare(input.amountCents, input.buildListAmountCents, totalWeight);
+  const buildVat = proportionalShare(input.vatCents, input.buildListAmountCents, totalWeight);
+  const buildPassThrough = proportionalShare(input.passThroughCents, input.buildListAmountCents, totalWeight);
+  const componentInputs: Array<{ item: "once_off" | "annual_hosting"; amountCents: number; vatCents: number; passThroughCents: number }> = [
+    { item: "once_off", amountCents: buildAmount, vatCents: buildVat, passThroughCents: buildPassThrough },
+    {
+      item: "annual_hosting",
+      amountCents: input.amountCents - buildAmount,
+      vatCents: input.vatCents - buildVat,
+      passThroughCents: input.passThroughCents - buildPassThrough,
+    },
+  ];
+  const components: Array<{ item: "once_off" | "annual_hosting"; result: Extract<CommissionResult, { eligible: true }> }> = [];
+  for (const component of componentInputs) {
+    if (component.amountCents <= component.vatCents + component.passThroughCents) continue;
+    const result = calculateCommission({
+      ...input,
+      item: component.item,
+      amountCents: component.amountCents,
+      vatCents: component.vatCents,
+      passThroughCents: component.passThroughCents,
+      bonusAvailable: component.item === "once_off" && input.bonusAvailable === true,
+      auditConversionDays: component.item === "once_off" ? input.auditConversionDays : null,
+      auditConversionId: component.item === "once_off" ? input.auditConversionId : null,
+    });
+    if (!result.eligible) return result;
+    if (result.commissionCents > 0) components.push({ item: component.item, result });
+  }
+  return components.length ? { eligible: true, components } : { eligible: false, reason: "zero_commission" };
 }

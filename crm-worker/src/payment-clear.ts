@@ -1,4 +1,11 @@
-import { calculateCommission, type AgreementTerms, type CommissionItem, type LeadTier, type VerifiedAgreement } from "./commissions.ts";
+import {
+  calculateBundleCommission,
+  calculateCommission,
+  type AgreementTerms,
+  type CommissionItem,
+  type LeadTier,
+  type VerifiedAgreement,
+} from "./commissions.ts";
 
 type PaymentSession = { user: { id: string; role: string } };
 const TENANT = "straight-up-digital";
@@ -33,11 +40,13 @@ export async function clearPaymentApi(request: Request, session: PaymentSession,
   if (!body || typeof body !== "object" || Array.isArray(body) || Object.keys(body).length !== 0) return fail(400, "No payment details may be changed during clearing");
 
   const payment = await db.prepare(`SELECT id,contact_id,invoice_id,amount_cents,vat_amount_cents,pass_through_amount_cents,
-      payment_status,cleared_at,commission_item_type,commission_user_id,commission_source_tier,commission_source_type
+      payment_status,cleared_at,commission_item_type,commission_user_id,commission_source_tier,commission_source_type,
+      commission_bundle_build_list_cents,commission_bundle_annual_hosting_list_cents
     FROM crm_payments WHERE tenant_id=? AND id=?`).bind(TENANT, paymentId).first<{
       id: string; contact_id: string; invoice_id: string | null; amount_cents: number; vat_amount_cents: number; pass_through_amount_cents: number;
       payment_status: string; cleared_at: string; commission_item_type: string; commission_user_id: string;
-      commission_source_tier: string; commission_source_type: string;
+      commission_source_tier: string; commission_source_type: string; commission_bundle_build_list_cents: number;
+      commission_bundle_annual_hosting_list_cents: number;
     }>();
   if (!payment) return fail(404, "Payment not found");
   if (["refunded", "reversed"].includes(payment.payment_status)) return fail(409, "A refunded or reversed payment cannot be cleared");
@@ -48,21 +57,39 @@ export async function clearPaymentApi(request: Request, session: PaymentSession,
 
   const itemType = payment.commission_item_type;
   if (itemType && !ITEMS.includes(itemType as CommissionItem)) return fail(409, "Payment has an invalid commission category");
+  const hasBundleComponents = payment.commission_bundle_build_list_cents > 0 || payment.commission_bundle_annual_hosting_list_cents > 0;
+  if (hasBundleComponents && (itemType !== "once_off" || payment.commission_bundle_build_list_cents <= 0 || payment.commission_bundle_annual_hosting_list_cents <= 0)) {
+    return fail(409, "Payment has an invalid bundle commission allocation");
+  }
+  const expectedItems = hasBundleComponents ? ["once_off", "annual_hosting"] : itemType ? [itemType as CommissionItem] : [];
   if (isAlreadyCleared && !itemType) return ok({ ok: true, paymentStatus: "cleared", commissionCreated: false, commissionReason: "commission_item_not_selected", idempotent: true });
 
-  let commissionResult: ReturnType<typeof calculateCommission> | null = null;
-  let commissionId = "";
+  const existingCommissions = new Map<string, { id: string; commission_amount_cents: number }>();
+  if (itemType && payment.commission_user_id) {
+    for (const expectedItem of expectedItems) {
+      const existing = await db.prepare(`SELECT id,commission_amount_cents FROM crm_commissions
+        WHERE tenant_id=? AND payment_id=? AND user_id=? AND item_type=? LIMIT 1`)
+        .bind(TENANT, payment.id, payment.commission_user_id, expectedItem).first<{ id: string; commission_amount_cents: number }>();
+      if (existing) existingCommissions.set(expectedItem, existing);
+    }
+  }
+  if (!isAlreadyCleared && existingCommissions.size > 0) return fail(409, "Commission rows exist for an uncleared payment; verify the payment ledger before continuing");
+  if (isAlreadyCleared && expectedItems.length > 0 && expectedItems.every(expectedItem => existingCommissions.has(expectedItem))) {
+    const saved = [...existingCommissions.values()];
+    const total = saved.reduce((sum, row) => sum + row.commission_amount_cents, 0);
+    return ok({
+      ok: true, paymentStatus: "cleared", commissionCreated: false, commissionId: saved[0].id,
+      commissionIds: saved.map(row => row.id), commissionCents: total, idempotent: true,
+    });
+  }
+
+  const commissionEntries: Array<{ item: CommissionItem; result: Extract<ReturnType<typeof calculateCommission>, { eligible: true }>; id: string }> = [];
   let commissionCreated = false;
   let commissionReason = itemType ? "verified_agreement_required" : "commission_item_not_selected";
   let auditConversionId: string | null = null;
   let auditConversionDays: number | null = null;
 
   if (itemType && payment.commission_user_id) {
-    const existing = await db.prepare(`SELECT id,commission_amount_cents FROM crm_commissions
-      WHERE tenant_id=? AND payment_id=? AND user_id=? AND item_type=? LIMIT 1`)
-      .bind(TENANT, payment.id, payment.commission_user_id, itemType).first<{ id: string; commission_amount_cents: number }>();
-    if (existing) return ok({ ok: true, paymentStatus: "cleared", commissionCreated: false, commissionId: existing.id, commissionCents: existing.commission_amount_cents, idempotent: true });
-
     const agreementRow = await db.prepare(`SELECT a.id,a.user_id,a.agreement_version,a.verified_at,a.verified_by_user_id,
         a.effective_from,a.effective_to,a.active,a.terms_json
       FROM crm_commission_agreements a JOIN crm_users u ON u.tenant_id=a.tenant_id AND u.id=a.user_id
@@ -98,20 +125,34 @@ export async function clearPaymentApi(request: Request, session: PaymentSession,
         const bonusAlreadyUsed = auditConversionId
           ? await db.prepare("SELECT id FROM crm_commissions WHERE tenant_id=? AND audit_conversion_id=? AND audit_bonus_cents>0 LIMIT 1").bind(TENANT, auditConversionId).first<{ id: string }>()
           : null;
-        commissionResult = calculateCommission({
+        const commonInput = {
           agreement, representativeId: payment.commission_user_id, assignedRepresentativeId: payment.commission_user_id,
           leadTier: payment.commission_source_tier as LeadTier, leadSource: payment.commission_source_type,
-          item: itemType as CommissionItem, amountCents: payment.amount_cents, vatCents: payment.vat_amount_cents,
-          passThroughCents: payment.pass_through_amount_cents, clearedAt, bonusAvailable: Boolean(auditConversionId) && !bonusAlreadyUsed,
-          auditConversionDays, auditConversionId,
-        });
-        if (commissionResult.eligible) {
-          commissionReason = commissionResult.commissionCents > 0 ? "" : "zero_commission";
-          if (commissionResult.commissionCents > 0) {
-            commissionId = crypto.randomUUID();
-            commissionCreated = true;
+          amountCents: payment.amount_cents, vatCents: payment.vat_amount_cents,
+          passThroughCents: payment.pass_through_amount_cents, clearedAt,
+          bonusAvailable: Boolean(auditConversionId) && !bonusAlreadyUsed, auditConversionDays, auditConversionId,
+        };
+        if (hasBundleComponents) {
+          const calculation = calculateBundleCommission({
+            ...commonInput,
+            buildListAmountCents: payment.commission_bundle_build_list_cents,
+            annualHostingListAmountCents: payment.commission_bundle_annual_hosting_list_cents,
+          });
+          if (calculation.eligible) {
+            for (const component of calculation.components) {
+              if (!existingCommissions.has(component.item)) commissionEntries.push({ item: component.item, result: component.result, id: crypto.randomUUID() });
+            }
+            commissionReason = commissionEntries.length ? "" : "zero_commission";
+            commissionCreated = commissionEntries.length > 0;
+          } else commissionReason = calculation.reason;
+        } else {
+          const calculation = calculateCommission({ ...commonInput, item: itemType as CommissionItem });
+          if (calculation.eligible) {
+            if (!existingCommissions.has(itemType)) commissionEntries.push({ item: itemType as CommissionItem, result: calculation, id: crypto.randomUUID() });
+            commissionReason = commissionEntries.length ? "" : "zero_commission";
+            commissionCreated = commissionEntries.length > 0;
+          } else commissionReason = calculation.reason;
           }
-        } else commissionReason = commissionResult.reason;
       }
     }
   } else if (itemType) commissionReason = "representative_not_assigned";
@@ -134,30 +175,36 @@ export async function clearPaymentApi(request: Request, session: PaymentSession,
         AND EXISTS (SELECT 1 FROM crm_payments WHERE tenant_id=? AND id=? AND payment_status='cleared' AND cleared_at=?)`)
       .bind(TENANT, payment.invoice_id, TENANT, payment.invoice_id, TENANT, payment.id, clearedAt));
   }
-  if (commissionCreated && commissionResult?.eligible) {
-    const r = commissionResult;
+  const commissionInsertStart = statements.length;
+  for (const entry of commissionEntries) {
+    const r = entry.result;
     statements.push(db.prepare(`INSERT INTO crm_commissions (
       tenant_id,id,user_id,contact_id,source_type,source_id,commission_amount_cents,currency,status,agreement_reference,earned_at,paid_at,notes,
       created_by_user_id,created_at,updated_at,item_type,source_tier,rate_bps,source_multiplier_bps,net_collected_cents,vat_excluded_cents,
       pass_through_excluded_cents,audit_bonus_cents,agreement_id,agreement_version,payment_id,payment_reference,payout_due_on,clawback_until,clawback_of_id,audit_conversion_id)
       SELECT ?,?,?,?,?,?,?,'ZAR','owed',?,?,'','',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'',?
       WHERE EXISTS (SELECT 1 FROM crm_payments WHERE tenant_id=? AND id=? AND payment_status='cleared' AND cleared_at=?)`)
-      .bind(TENANT, commissionId, payment.commission_user_id, payment.contact_id, payment.commission_source_type, payment.id,
-        r.commissionCents, "", clearedAt, session.user.id, now, now, itemType, payment.commission_source_tier,
-        r.rateBps, r.sourceMultiplierBps, r.netCollectedCents, payment.vat_amount_cents, payment.pass_through_amount_cents,
+      .bind(TENANT, entry.id, payment.commission_user_id, payment.contact_id, payment.commission_source_type, payment.id,
+        r.commissionCents, "", clearedAt, session.user.id, now, now, entry.item, payment.commission_source_tier,
+        r.rateBps, r.sourceMultiplierBps, r.netCollectedCents, r.vatExcludedCents, r.passThroughExcludedCents,
         r.auditBonusCents, r.agreementId, r.agreementVersion, payment.id, "", r.payoutDueOn, r.clawbackUntil,
         r.auditConversionId || "", TENANT, payment.id, clearedAt));
   }
   const action = commissionCreated ? (isAlreadyCleared ? "payment.commission_reconciled" : "payment.cleared_commission_created") : "payment.cleared";
-  const metadata = { payment_status: "cleared", commission_created: commissionCreated, commission_id: commissionCreated ? commissionId : "", commission_reason: commissionReason || "" };
+  const commissionIds = commissionEntries.map(entry => entry.id);
+  const metadata = {
+    payment_status: "cleared", commission_created: commissionCreated, commission_id: commissionIds[0] || "",
+    commission_ids: commissionIds, commission_item_types: commissionEntries.map(entry => entry.item), commission_reason: commissionReason || "",
+  };
   statements.push(db.prepare(`INSERT INTO crm_audit_events (tenant_id,id,actor_user_id,action,entity_type,entity_id,created_at,metadata_json)
     SELECT ?,?,?,?,'payment',?,?,? WHERE EXISTS (SELECT 1 FROM crm_payments WHERE tenant_id=? AND id=? AND payment_status='cleared' AND cleared_at=?)`)
     .bind(TENANT, crypto.randomUUID(), session.user.id, action, payment.id, now, JSON.stringify(metadata), TENANT, payment.id, clearedAt));
   const results = await db.batch(statements);
   if (!isAlreadyCleared && results[0]?.meta?.changes !== 1) return fail(409, "Payment status changed; reload and verify it before continuing");
-  const commissionInsertIndex = (isAlreadyCleared ? 0 : 1) + (payment.invoice_id ? 1 : 0);
-  if (commissionCreated && results[commissionInsertIndex]?.meta?.changes !== 1) return fail(409, "Payment clearing did not produce the expected commission row; reload before retrying");
-  return ok({ ok: true, paymentStatus: "cleared", commissionCreated, commissionId: commissionCreated ? commissionId : undefined,
-    commissionCents: commissionCreated && commissionResult?.eligible ? commissionResult.commissionCents : undefined,
+  for (let index = 0; index < commissionEntries.length; index += 1) {
+    if (results[commissionInsertStart + index]?.meta?.changes !== 1) return fail(409, "Payment clearing did not produce the expected commission row; reload before retrying");
+  }
+  return ok({ ok: true, paymentStatus: "cleared", commissionCreated, commissionId: commissionIds[0],
+    commissionIds, commissionCents: commissionCreated ? commissionEntries.reduce((sum, entry) => sum + entry.result.commissionCents, 0) : undefined,
     commissionReason: commissionCreated ? undefined : (commissionReason || "no_commission"), idempotent: false });
 }

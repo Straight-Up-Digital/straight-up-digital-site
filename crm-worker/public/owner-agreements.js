@@ -16,6 +16,18 @@
     ['clawback_days', 'Clawback window (days)'],
     ['payout_day', 'Payout day of month (1 to 28)'],
   ];
+  const proposedTerms = {
+    once_off_bps: 3500,
+    annual_hosting_bps: 3000,
+    monthly_hosting_first_bps: 10000,
+    monthly_hosting_trail_bps: 2000,
+    retainer_trail_bps: 2000,
+    audit_conversion_bonus_cents: 20000,
+    audit_conversion_days: 30,
+    tier3_multiplier_bps: 5000,
+    clawback_days: 60,
+    payout_day: 7,
+  };
 
   async function enhanceTeam() {
     const teamCard = [...content.querySelectorAll('.card')]
@@ -31,9 +43,9 @@
     const representativeOptions = representatives
       .map(user => `<option value="${esc(user.id)}">${esc(user.full_name)}${user.active === 1 ? '' : ' (inactive)'}</option>`).join('');
     const termFields = fields.map(([name, label]) =>
-      `<label>${label}<input name="${name}" type="number" min="0" step="1" required></label>`).join('');
+      `<label>${label}<input name="${name}" type="number" min="0" step="1" value="${proposedTerms[name]}" required></label>`).join('');
     section.innerHTML = `<h2>Verified commission agreements</h2>
-      <p class="muted">Enter terms exactly as written in the signed agreement. Verify the signed copy outside this portal, then provide its SHA-256 fingerprint and confirm that verification. The fingerprint is not the document itself.</p>
+      <p class="muted">The prefilled values are a proposed schedule matching the supplied draft, not an active agreement. Enter terms exactly as written in each representative's signed agreement. Verify the signed copy outside this portal, then provide its SHA-256 fingerprint and confirm that verification. The fingerprint is not the document itself.</p>
       <form data-agreement-create>
         <div class="grid">
           <label>Representative<select name="userId" required><option value="">Select a representative</option>${representativeOptions}</select></label>

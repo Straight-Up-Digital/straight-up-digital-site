@@ -20,6 +20,7 @@ class ClearD1 {
     amount_cents: 150000, vat_amount_cents: 15000, pass_through_amount_cents: 5000, payment_status: "unverified", cleared_at: "",
     reference: "synthetic-reference", commission_item_type: "once_off", commission_user_id: "synthetic-rep",
     commission_source_tier: "tier1", commission_source_type: "crm_outbound",
+    commission_bundle_build_list_cents: 0, commission_bundle_annual_hosting_list_cents: 0,
   };
   payments = [this.payment];
   invoice = { tenant_id: "straight-up-digital", id: "synthetic-invoice", contact_id: "synthetic-contact", quote_id: "synthetic-quote", amount_cents: 300000, status: "issued" };
@@ -38,7 +39,11 @@ class ClearD1 {
     const db = this;
     let values = [];
     return {
-      bind(...args) { values = args; return this; },
+      bind(...args) {
+        values = args;
+        assert.equal((sql.match(/\?/gu) || []).length, args.length, `SQL bind count mismatch: ${sql}`);
+        return this;
+      },
       async first() {
         db.calls.push({ sql, values: [...values], kind: "first" });
         if (sql.includes("FROM crm_sessions s JOIN crm_users")) {
@@ -188,6 +193,57 @@ test("Tier 3 website inbound earns only the agreement's reduced rate and no audi
   assert.equal(result.commissionCents, 22750);
   assert.equal(db.commissions[0].source_multiplier_bps, 5000);
   assert.equal(db.commissions[0].audit_bonus_cents, 0);
+});
+
+test("one bundle payment creates separate build and annual-hosting commissions with one audit bonus", async () => {
+  const { db, request, env } = await setup();
+  Object.assign(db.payment, {
+    amount_cents: 455000,
+    vat_amount_cents: 0,
+    pass_through_amount_cents: 0,
+    commission_bundle_build_list_cents: 350000,
+    commission_bundle_annual_hosting_list_cents: 129000,
+  });
+  const response = await worker.fetch(request(), env);
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.equal(result.commissionCreated, true);
+  assert.equal(result.commissionCents, 173123);
+  assert.equal(db.commissions.length, 2);
+  assert.deepEqual(db.commissions.map(row => [row.item_type, row.commission_amount_cents, row.audit_bonus_cents]), [
+    ["once_off", 136362, 20000],
+    ["annual_hosting", 36761, 0],
+  ]);
+  assert.equal(db.commissions.reduce((sum, row) => sum + row.net_collected_cents, 0), 455000);
+  assert.equal(db.auditEvents.length, 1);
+
+  const second = await worker.fetch(request(), env);
+  const duplicate = await second.json();
+  assert.equal(duplicate.idempotent, true);
+  assert.equal(duplicate.commissionCents, 173123);
+  assert.equal(db.commissions.length, 2);
+  assert.equal(db.auditEvents.length, 1);
+});
+
+test("rechecking a partially recorded bundle adds only the missing component", async () => {
+  const { db, request, env } = await setup();
+  Object.assign(db.payment, {
+    amount_cents: 455000,
+    vat_amount_cents: 0,
+    pass_through_amount_cents: 0,
+    commission_bundle_build_list_cents: 350000,
+    commission_bundle_annual_hosting_list_cents: 129000,
+  });
+  await worker.fetch(request(), env);
+  db.commissions = db.commissions.filter(row => row.item_type === "once_off");
+
+  const response = await worker.fetch(request(), env);
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.equal(result.commissionCreated, true);
+  assert.equal(result.commissionCents, 36761);
+  assert.deepEqual(db.commissions.map(row => row.item_type), ["once_off", "annual_hosting"]);
+  assert.equal(db.commissions.filter(row => row.audit_bonus_cents > 0).length, 1);
 });
 
 test("missing verified agreement still records cleared funds but creates no commission", async () => {

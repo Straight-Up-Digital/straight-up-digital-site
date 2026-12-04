@@ -1,14 +1,14 @@
 # Website and CRM PII encryption: rollout status
 
-**Updated:** 2 December 2026. This note separates completed schema/key work from application paths that remain unsafe. It is not a production-readiness certificate or legal opinion.
+**Updated:** 3 December 2026. This note separates completed schema/key work from application paths that remain unsafe. It is not a production-readiness certificate or legal opinion.
 
 ## Current production status
 
 - Production D1 is configured in the EU jurisdiction; ordered migrations `0001` through `0009` have been applied. The migrations are schema-only. No customer rows were imported or transformed in this rollout.
-- The CRM Worker is deployed at `https://crm.straightupdigital.co.za`. The last read-only checks returned HTTP 200 for health and `complete:false, configured:false` for setup. No owner account or `CRM_OWNER_SETUP_SECRET` is configured.
+- The reviewed CRM Worker is deployed at `https://crm.straightupdigital.co.za` as version `cf82ed14-67fa-432e-a90a-82f39cbb13ef` with `CRM_PII_RELEASE_READY=false`. Read-only checks return HTTP 200 for health, `complete:true, configured:false` for setup, and HTTP 503 for contacts. The initial owner account exists; the one-time setup secret is absent.
 - Independent production encryption and lookup keyrings are installed on the website and CRM Workers. Their active key IDs are `enc-prod-20261201` and `lookup-prod-20261201`. Secret values are not in this file or Git. A protected recovery archive exists outside the repository; its locator and recovery material belong in the private operations record, not public source control.
 - Website intake writes new D1 enquiry data with the legacy plaintext PII columns blank, an authenticated encrypted payload in `crm_pii_vault`, and a keyed HMAC external identifier. Website Firestore enquiry copies and report payloads are encrypted by their storage adapter. Online report publication is disabled in production.
-- The last deployment recorded in the production review is version `2a9fd1bb-097c-4cac-b677-2b9cbc4910a5`. Read-only checks on 2 December returned HTTP 200 from `/api/health`, `{"complete":false,"configured":false}` from `/api/setup/status`, and HTTP 503 from `/api/contacts`. The current local changes have not been deployed. The owner setup secret and owner account remain absent.
+- Aggregate-only production D1 checks on 3 December found one owner, zero representatives, zero contacts, zero website enquiries, zero migration runs, and zero signed agreements. No row values were read; the D1 query reported `rows_written=0` and `changed_db=false`.
 - The deployed CRM code encrypts user profiles, contact identities/notes, activity text, and finance descriptions/references/notes/project free text in the PII vault. Login uses keyed email lookups; ordinary identity columns remain non-plaintext. Enquiry conversion is owner-only and writes encrypted contact/activity payloads with lookup hashes. Assignment reasons are fixed non-PII choices, and commission references/notes are not copied into plaintext ledger columns.
 - The production review records the marketing Worker's `CRM_DB` binding as active, and the root Wrangler configuration includes that binding. No production enquiry has been submitted; a production intake and its email/Firestore side effects have not been verified. The API gate must remain closed until the website-to-CRM intake and owner workflow are approved and exercised.
 - Audit/report-file data workflows are not implemented in the CRM Worker. Keep those routes unavailable; the vault schema by itself does not protect historical records or any future report/export path.
@@ -23,7 +23,7 @@
 
 ## Non-destructive historical-data hold
 
-1. Do not import, transform, print, copy, or delete values from the configured local SQLite CRM database. Schema/aggregate-only inspection previously reported 2,755 contacts; this is not permission to access their row contents.
+1. A read-only contact-import preflight was run at the owner's request. It read source records in memory but printed no PII and wrote no PII or source changes. The aggregate result was 2,755 ready contacts, zero quarantined, one duplicate-email excess, 74 duplicate-phone excesses, and five historical consent records. No production import has occurred. Do not print or copy contact values, or delete any local source/backup data.
 2. Firestore history remains uninspected. Do not import, enumerate, print, or delete historical Firestore enquiry/report records as part of this release work.
 3. Preserve the encrypted pre-migration D1 snapshot, current R2 objects, local database, and all existing backup archives. Do not infer permission to purge or expire a backup.
 4. A complete backup-retention schedule and expiry setting have not been verified. Do not claim that one is configured or promise a fixed deletion date for historical copies.
@@ -35,8 +35,8 @@
 2. Expand synthetic verification to cover the full production D1 path, key rotation, role/tenant scoping, partial-page failure, and PII-free logs/errors. Do not use real customer or representative records.
 3. Keep `CRM_PII_RELEASE_READY=false`. Before enabling the gate, exercise website intake, enquiry conversion, authenticated owner/representative workflows, and recovery on the approved synthetic D1; perform aggregate-only production checks.
 4. Run a Firestore persistence and CRM-sync exercise in an isolated non-production project with test credentials. No production historical records may be used for that exercise.
-5. Configure the one-time owner setup secret only after all code and privacy gates pass. The owner chooses their own name, work email and password and enters them through the HTTPS setup flow. Never invent, request, or store the secret/password in chat, Git, or this file. Do not invite representatives until owner setup and each representative's signed commission agreement are verified.
+5. Initial owner setup is complete and its one-time secret has been removed. The production workflow gate remains closed. Do not invite representatives until the release gates pass and each representative's signed commission agreement is verified.
 6. Verify persistence-failure monitoring and recovery: website email acknowledgement can still occur if durable storage fails, so an email may arrive without a CRM copy.
 7. Review POPIA cross-border safeguards, records-management requirements and the final retention schedule with the responsible owner/adviser. Production Firestore region and the mailbox's processing location have not been verified for this note; do not claim South African-only storage.
 
-Production D1 aggregate checks most recently observed zero contacts, website enquiries, PII-vault rows, users and sessions. These counts are point-in-time metadata only. No customer row values were queried, printed, copied, migrated, or deleted during this work. A zero count, successful dry run, key installation, or healthy Worker does not make the CRM ready for customer records.
+Production D1 aggregate checks most recently observed one owner and zero representatives, contacts, website enquiries, migration runs, and signed agreements. These counts are point-in-time metadata only; those production queries did not retrieve customer row values. No source or production customer data was printed, copied, migrated, or deleted. A zero count, successful dry run, key installation, or healthy Worker does not make the CRM ready for customer records.
