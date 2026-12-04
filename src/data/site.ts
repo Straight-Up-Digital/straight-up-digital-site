@@ -11,7 +11,7 @@ export const site = {
   shortName: "Straight Up",
   tagline: "Intelligence. Visibility. Growth.",
   description:
-    "Business Auditor is Straight Up Digital's flagship digital intelligence product. Visitors can request a human-reviewed six-category digital presence audit; this website does not run automated live audits.",
+    "Straight Up Digital builds fixed-price websites and offers free website and Google Business Profile audits, checked by a real person, for small businesses across South Africa. We work online only.",
   /** Used as the short line under the logo in the footer. */
   positioning:
     "Practical digital intelligence for small and growing businesses.",
@@ -40,10 +40,10 @@ export const ownerSupplied = {
   informationOfficer: "St. John Ritchie",
   founderName: "St. John Ritchie",
   founderBio: [
-    "A South African business development and sales professional with approximately 20 years of experience in B2B sales, international business development, sales management and team leadership.",
-    "Across that work, he has helped businesses identify opportunities, build customer relationships and improve sales performance. He has also trained sales professionals and developed practical prospecting and business-development processes.",
-    "He founded Straight Up Digital to make professional digital intelligence and practical growth support more accessible to small and growing South African businesses.",
-    "His approach is straightforward: understand what customers see online, show where opportunities may be slipping away, and focus effort on clear, useful improvements.",
+    "St. John has around 20 years of experience in B2B sales, international business development, sales management and leading teams.",
+    "Over the years he has helped businesses spot opportunities, build customer relationships and sell better. He has also trained sales teams and built practical prospecting processes.",
+    "He started Straight Up Digital to make professional digital help easier for small South African businesses to get and afford.",
+    "His approach is simple: see what customers see online, show where you may be losing business, and put effort into the fixes that count.",
   ] as const,
   founderPhoto: "",
   /** Approved service areas. Empty means no location claims are made. */

@@ -4,7 +4,9 @@ import EnquiryForm from "../components/EnquiryForm.astro";
 import { contact, site } from "../data/site";
 
 const description =
-  "Contact Straight Up Digital. Tell us what is not working, send the website address, and a person will reply with a clear next step. Audit requests, projects and questions all start here.";
+  "Ask for a free website audit or a quote. Tell us what isn't working and send your website address, and a real person will reply with a clear next step.";
+const keywords =
+  "contact Straight Up Digital, website quote South Africa, free website audit request";
 
 const details = [
   { key: "email", label: "Email", value: contact.email, href: `mailto:${contact.email}` },
@@ -13,8 +15,8 @@ const details = [
 ---
 
 <BaseLayout
-  title="Contact"
-  description={description}
+  title="Contact Us for a Quote or Free Audit | Straight Up Digital"
+  description={description} keywords={keywords}
   canonicalPath="/contact"
   showStickyAudit={false}
 >
@@ -23,12 +25,11 @@ const details = [
       <div>
         <p class="kicker">Contact</p>
         <h1 class="page-hero__title">
-          Tell us what is not working.
+          Tell us what isn't working.
         </h1>
       </div>
       <p class="page-hero__lede">
-        A sentence is enough to start. If you already know the website address,
-        include it - we will look before we reply.
+        One sentence is enough to start. If you have a website, send the address and we'll take a look before we reply.
       </p>
     </div>
   </section>
@@ -39,7 +40,7 @@ const details = [
         variant="contact"
         id="enquiry"
         heading="Send an enquiry"
-        intro="Use this form for an audit request, a project question or a quote. If something is missing or does not look right, the field will say so in plain words."
+        intro="Use this form to ask for an audit, a quote or an answer to a question. If something's missing, the form will tell you what."
         submitLabel="Send my enquiry"
       />
 

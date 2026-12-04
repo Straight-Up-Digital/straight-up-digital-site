@@ -21,7 +21,9 @@ import {
 import { pricingFaqs } from "../data/faqs";
 
 const description =
-  "Compare Straight Up Digital website package prices, hosting bundles, free digital audits, score-based fixes and monthly support for businesses across South Africa.";
+  "Website design from R1,500, hosting from R129 a month and care plans from R249. Fixed scopes, written quotes and no surprise invoices.";
+const keywords =
+  "website design prices South Africa, affordable website cost, website hosting price, monthly website care plans";
 const formatZar = (amount: number): string =>
   `R${amount.toLocaleString("en-US")}`;
 const exampleScore = 70;
@@ -31,8 +33,8 @@ const exampleFixPrice =
 ---
 
 <BaseLayout
-  title="Pricing"
-  description={description}
+  title="Website Design Prices from R1,500 | Straight Up Digital"
+  description={description} keywords={keywords}
   canonicalPath="/pricing"
 >
   <section class="page-hero">
@@ -51,9 +53,7 @@ const exampleFixPrice =
         </div>
       </div>
       <p class="page-hero__lede">
-        Choose a clear starting point: a free audit, one-off website work,
-        monthly hosting or a growth retainer. Pick monthly billing or annual
-        recurring hosting; we confirm your order and payment schedule in writing before you choose a payment method.
+        Start with a free audit, a once-off website, monthly hosting or a monthly care plan. Pay for hosting monthly or yearly. We confirm your order and payment schedule in writing before you choose how to pay.
       </p>
     </div>
   </section>

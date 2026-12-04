@@ -17,7 +17,50 @@ export function getStaticPaths() {
 }
 
 const { service } = Astro.props;
-const description = `${service.summary} Straight Up Digital serves small businesses across South Africa.`;
+const seo: Record<string, { title: string; description: string; keywords: string }> = {
+  "digital-presence-audits": {
+    title: "Free Digital Presence Audit | Straight Up Digital",
+    description: "Get a free audit of your website, Google listing, socials and reviews, checked by a real person, with a plain list of what to fix first.",
+    keywords: "free digital presence audit, website audit South Africa, Google Business Profile audit, small business audit",
+  },
+  "website-design-and-development": {
+    title: "Website Design for Small Business | Straight Up Digital",
+    description: "Fixed-price websites from R1,500 for restaurants, guest houses, shops and small businesses across South Africa. See each package and what it includes.",
+    keywords: "website design South Africa, small business website, affordable website packages, restaurant website, guest house website",
+  },
+  "managed-hosting-and-domains": {
+    title: "Business Email, Hosting & .co.za Domains | Straight Up Digital",
+    description: "Business email and hosting from R129 a month, with your .co.za domain set up and managed for you. Compare three plans, billed monthly or yearly.",
+    keywords: "business email hosting South Africa, .co.za domain registration, managed hosting, professional email address",
+  },
+  "website-improvements-and-on-page-seo": {
+    title: "Website Improvements & On-Page SEO | Straight Up Digital",
+    description: "Fix the pages you already have: clearer wording, better page titles and descriptions, internal links and speed. Practical on-page SEO for small businesses.",
+    keywords: "on-page SEO South Africa, website improvements, page titles and meta descriptions, small business SEO",
+  },
+  "google-business-profile-support": {
+    title: "Google Business Profile Help | Straight Up Digital",
+    description: "We set up, tidy and look after your Google Business Profile so customers find the right details before they ever reach your website.",
+    keywords: "Google Business Profile setup, Google Maps listing help, local SEO South Africa, small business listing",
+  },
+  "content-and-social-media-support": {
+    title: "Website Content & Social Media Help | Straight Up Digital",
+    description: "Plain-English content that answers your customers' questions, plus a social media routine you can actually keep up. Support for small businesses.",
+    keywords: "website content writing, social media support small business, content for small business websites",
+  },
+  "online-reputation-and-review-checks": {
+    title: "Online Reputation & Review Checks | Straight Up Digital",
+    description: "A look at the reviews and listings customers check before they contact you, with practical ways to improve them. Planned service for small businesses.",
+    keywords: "online reputation check, Google review management, business review audit, small business reputation",
+  },
+};
+const fallbackSeo = {
+  title: service.title,
+  description: `${service.summary} Straight Up Digital serves small businesses across South Africa.`.slice(0, 158),
+  keywords: "",
+};
+const pageSeo = seo[service.slug] ?? fallbackSeo;
+const description = pageSeo.description;
 const serviceJsonLd = {
   "@context": "https://schema.org",
   "@type": "Service",
@@ -73,8 +116,9 @@ const websiteBuildImages = [
 ---
 
 <BaseLayout
-  title={service.title}
+  title={pageSeo.title}
   description={description}
+  keywords={pageSeo.keywords}
   canonicalPath={`/services/${service.slug}`}
   jsonLd={[serviceJsonLd]}
 >

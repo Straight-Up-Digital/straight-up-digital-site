@@ -153,12 +153,12 @@ test("owner-confirmed website packages show fixed rates, scopes, milestones and 
     assert.match(packageBlock, /priceIsFrom: false/, `${slug} should be a fixed price`);
   }
   assert.match(pricingData, /50% to start and 50% at launch/i);
-  assert.match(pricingData, /Live Paystack checkout is not included; it will only be considered after end-to-end testing passes and SinJin confirms/i);
+  assert.match(pricingData, /Online card checkout is not included yet/i);
   assert.match(pricingData, /Up to six pages covering rooms, facilities, photos, location and enquiries/);
   for (const price of ["R1,500", "R3,500", "R3,950", "R4,500", "R5,500", "R7,500"]) {
     assert.ok(faqs.includes(price), `FAQ is missing ${price}`);
   }
-  assert.match(faqs, /Paystack checkout is not active/i);
+  assert.match(faqs, /Online checkout will only go live once it has been fully tested/i);
   assert.match(home, /websiteBuildPrices/);
   assert.match(home, /Compare all six builds/);
   assert.match(home, /\/services\/website-design-and-development#website-packages/);
@@ -286,10 +286,10 @@ test("Paystack readiness copy does not promise recurring Capitec Pay", () => {
 });
 
 test("public audit copy describes reviewed reports without promising the disabled online report feature", () => {
-  assert.match(faqs, /After review, we share a customer-ready report/);
+  assert.match(faqs, /A real person checks it before it reaches you/);
   assert.doesNotMatch(`${faqs}\n${digitalAudit}`, /private online report|report page|link expires after 30 days/);
-  assert.match(faqs, /operates online and serves businesses across South Africa/);
+  assert.match(faqs, /We work online and serve businesses across South Africa/);
   assert.match(faqs, /How do I request a hosting plan/);
-  assert.match(digitalAudit, /After review, we\s+share a customer-ready report/);
+  assert.match(digitalAudit, /Then we send you a report/);
   assert.match(digitalAudit, /Ask a question or arrange a discussion with us/);
 });
