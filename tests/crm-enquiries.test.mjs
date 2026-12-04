@@ -149,7 +149,7 @@ test("CRM enquiry display fails closed when decryption keys are missing or ciphe
   const noKey = await worker.fetch(new Request("https://crm.example.test/api/enquiries", { headers: { Cookie: `__Host-sud-crm=${sessionToken}` } }), env(db, false));
   assert.equal(noKey.status, 500);
   assert.doesNotMatch(await noKey.text(), /private@example\.test|No plaintext/u);
-  db.enquiryRows[0].ciphertext = `${ciphertext.slice(0, -2)}xx`;
+  db.enquiryRows[0].ciphertext = `${ciphertext.slice(0, -10)}${ciphertext.at(-10) === "A" ? "B" : "A"}${ciphertext.slice(-9)}`; // always changes one authenticated character, so the test is deterministic
   const corrupt = await worker.fetch(new Request("https://crm.example.test/api/enquiries", { headers: { Cookie: `__Host-sud-crm=${sessionToken}` } }), env(db));
   assert.equal(corrupt.status, 500);
   assert.doesNotMatch(await corrupt.text(), /private@example\.test|No plaintext/u);
