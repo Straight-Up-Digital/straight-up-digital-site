@@ -53,7 +53,7 @@
           "migrations_dir": "./migrations"
         }
       ],
-      "vars": { "APP_ENV": "production", "CRM_PII_RELEASE_READY": "false" },
+      "vars": { "APP_ENV": "production", "CRM_PII_RELEASE_READY": "true" },
       "observability": {
         "enabled": true,
         "head_sampling_rate": 1,
