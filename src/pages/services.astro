@@ -8,7 +8,9 @@ import {
 } from "../data/services";
 
 const description =
-  "Explore Straight Up Digital services, hosting plans and specialist website builds for South African small businesses. Open a service card for clear details and next steps.";
+  "Website design, hosting, business email, Google Business Profile help and on-page SEO for South African small businesses. See what each service covers.";
+const keywords =
+  "web design services South Africa, website hosting, business email, Google Business Profile help, on-page SEO";
 
 const statuses: ServiceStatus[] = ["available", "on-request", "planned"];
 
@@ -26,8 +28,8 @@ const serviceJsonLd = services.map((service) => ({
 ---
 
 <BaseLayout
-  title="Services"
-  description={description}
+  title="Web Design & Digital Services | Straight Up Digital"
+  description={description} keywords={keywords}
   canonicalPath="/services"
   jsonLd={serviceJsonLd}
 >
@@ -36,7 +38,7 @@ const serviceJsonLd = services.map((service) => ({
       <div>
         <p class="kicker"><span>Services</span></p>
         <h1 class="page-hero__title">
-          Six ways to make the presence work harder.
+          Six ways to get more from your online presence.
         </h1>
         <div class="page-hero__actions">
           <a class="btn btn--primary" href="/digital-audit#request">
@@ -47,8 +49,7 @@ const serviceJsonLd = services.map((service) => ({
         </div>
       </div>
       <p class="page-hero__lede">
-        Everything starts with the audit. After that you choose the work that is
-        worth doing. Nothing here is labelled available unless it is.
+        Start with the free audit. After that, pick the work that's worth doing. If a service says Available, it is.
       </p>
     </div>
   </section>
@@ -78,7 +79,7 @@ const serviceJsonLd = services.map((service) => ({
           <p class="kicker"><span>01</span> Choose a service</p>
           <h2 class="h2" id="service-catalog-title" style="margin-top: 14px;">Start with the work you need.</h2>
         </div>
-        <p class="body">Select a card to open a full service page. It explains who the service is for, what is included and how to take the next step.</p>
+        <p class="body">Open a card to see who the service is for, what's included and how to get started.</p>
       </div>
 
       <div class="service-catalog" aria-label="Service options">
@@ -103,7 +104,7 @@ const serviceJsonLd = services.map((service) => ({
         <a class="service-catalog__card service-catalog__card--feature" href="/pricing#hosting-packages">
           <span class="pricing-label">Hosting plans</span>
           <h3>Choose email and domain support</h3>
-          <p>Compare mailbox, storage and domain options, with monthly and annual request choices.</p>
+          <p>Compare mailboxes, storage and domain options, billed monthly or annually.</p>
           <span class="service-catalog__link">Compare hosting plans <span aria-hidden="true">→</span></span>
         </a>
       </div>

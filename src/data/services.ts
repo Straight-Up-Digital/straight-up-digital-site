@@ -127,7 +127,7 @@ export const services: Service[] = [
     title: "Digital presence audits",
     status: "available",
     summary:
-      "A free, human-reviewed six-category scorecard with evidence, confidence notes and a prioritised list of what to fix.",
+      "A free audit covering six areas, checked by a person, with a plain list of what to fix first.",
     forWho:
       "Businesses that suspect their online presence is holding them back, but do not know where to start.",
     value:
@@ -154,7 +154,7 @@ export const services: Service[] = [
       "Client-supplied words, logo and photos for the Five-Page Business package",
       "Standalone builds: 50% to start and 50% at launch after a preview; discounted annual bundles are paid in full and include the first hosting year",
       "Booking-tool fees paid by the client for the Bookings & Appointments package",
-      "Small Online Shop orders by WhatsApp or email; live Paystack checkout is not active and needs successful end-to-end testing and SinJin's confirmation",
+      "Small Online Shop orders come in by WhatsApp or email. Online card checkout isn't switched on yet; we'll only add it once it has been fully tested",
     ],
   },
   {
@@ -162,7 +162,7 @@ export const services: Service[] = [
     title: "Hosting and domain registration",
     status: "on-request",
     summary:
-      "Three email and hosting tiers from R129/month, each with a managed domain, clear mailbox limits and monthly or annual recurring Plans.",
+      "Three email and hosting plans from R129 a month, each with a managed domain, clear mailbox limits and monthly or annual billing.",
     forWho:
       "Businesses that want website hosting and domain support from the same digital partner.",
     value:
@@ -181,7 +181,7 @@ export const services: Service[] = [
     title: "Website improvements and on-page SEO",
     status: "on-request",
     summary:
-      "Targeted fixes to the pages you already have: structure, copy, metadata, internal links and page speed.",
+      "Fixes for the pages you already have: layout, wording, page titles and descriptions, internal links and speed.",
     forWho:
       "Businesses with a site that gets visitors but few enquiries, or pages that never show up in search.",
     value:
@@ -198,7 +198,7 @@ export const services: Service[] = [
     title: "Google Business Profile support",
     status: "on-request",
     summary:
-      "Set up, clean up and maintain the Google listing customers see before they ever reach your website.",
+      "Set up, tidy and look after the Google listing customers see before they ever reach your website.",
     forWho:
       "Local businesses that are hard to find in Maps, or whose listing has the wrong hours, categories or contact details.",
     value:
@@ -215,7 +215,7 @@ export const services: Service[] = [
     title: "Content and social media support",
     status: "on-request",
     summary:
-      "Plain-language content that answers customer questions, plus a social rhythm you can keep up.",
+      "Plain-English content that answers your customers' questions, plus a social media routine you can actually keep up.",
     forWho:
       "Businesses that post occasionally, repeat themselves, or have a website that does not answer basic questions.",
     value:
@@ -232,7 +232,7 @@ export const services: Service[] = [
     title: "Online reputation and review checks",
     status: "planned",
     summary:
-      "A review of the public signals customers check before they contact you, and a practical way to improve them.",
+      "A look at the reviews and listings customers check before they contact you, and practical ways to improve them.",
     forWho:
       "Businesses that are unsure what reviews, directories and public profiles say about them.",
     value:

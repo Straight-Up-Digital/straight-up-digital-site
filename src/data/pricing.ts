@@ -357,7 +357,7 @@ export const websiteBuildPackages: WebsiteBuildPackage[] = [
       "A basic cart",
       "Order by WhatsApp or email",
     ],
-    notIncluded: ["Live Paystack checkout is not included; it will only be considered after end-to-end testing passes and SinJin confirms", "Platform or transaction fees"],
+    notIncluded: ["Online card checkout is not included yet. We'll only switch it on once it has been fully tested", "Platform or transaction fees"],
     recommendedHostingPlanSlug: "team-unlimited",
   },
 ];

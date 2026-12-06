@@ -5,13 +5,15 @@ import { bundleDiscountPercent, websiteBuildHostingBundles, websiteHostingBundle
 import { websiteBuildDeliverables } from "../data/pricing";
 
 const description =
-  "Compare affordable website and hosting bundles for small businesses, restaurants, guest houses, booking services and shops across South Africa.";
+  "Save 5% when you bundle a website with business email and a .co.za domain. Compare starter, five-page, restaurant, guest house and shop bundles.";
+const keywords =
+  "website and email bundle, business email .co.za, website and hosting package, small business website bundle";
 const formatZar = (amount: number): string => `R${amount.toLocaleString("en-US")}`;
 ---
 
 <BaseLayout
-  title="Website and Hosting Bundles"
-  description={description}
+  title="Website & Business Email Bundles | Straight Up Digital"
+  description={description} keywords={keywords}
   canonicalPath="/bundles"
 >
   <section class="page-hero">
@@ -19,7 +21,7 @@ const formatZar = (amount: number): string => `R${amount.toLocaleString("en-US")
       <div>
         <p class="kicker">Website + hosting bundles</p>
         <h1 class="page-hero__title">
-          Start with a website and business email, together.
+          Get your website and business email in one go.
         </h1>
         <div class="page-hero__actions">
           <a class="btn btn--primary" href="#business-bundles">
@@ -30,9 +32,7 @@ const formatZar = (amount: number): string => `R${amount.toLocaleString("en-US")
         </div>
       </div>
       <p class="page-hero__lede">
-        Choose a one-page starter, a five-page business site or a package shaped
-        around food, accommodation, bookings or a small shop. Every request is
-        checked and quoted in writing before any payment.
+        Pick a one-page starter, a five-page business site, or a package for food, accommodation, bookings or a small shop. We check every request and quote it in writing before you pay anything.
       </p>
     </div>
   </section>
@@ -47,9 +47,7 @@ const formatZar = (amount: number): string => `R${amount.toLocaleString("en-US")
           </h2>
         </div>
         <p class="body">
-          Each option pairs the one-page starter with one of the current hosting
-          plans. Larger websites, hospitality features and booking or shop tools
-          have separate packages below.
+          Each option pairs the one-page starter with a hosting plan. Bigger sites and booking or shop tools have their own packages below.
         </p>
       </div>
 
