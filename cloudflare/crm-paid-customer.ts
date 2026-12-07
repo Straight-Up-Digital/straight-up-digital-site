@@ -36,10 +36,10 @@ function activeToken(env: PiiCryptoEnv, candidates: Array<{ keyId: string; diges
   if (!active) throw new Error("CRM lookup active key is unavailable");
   return lookupToken(active);
 }
-function vaultStatement(db: D1DatabaseBinding, contactId: string, ciphertext: string, keyId: string, now: string): D1StatementBinding {
+function vaultStatement(db: D1DatabaseBinding, entityType: "contact" | "payment" | "recurring_item", entityId: string, ciphertext: string, keyId: string, now: string): D1StatementBinding {
   return db.prepare(`INSERT INTO crm_pii_vault (tenant_id,entity_type,entity_id,ciphertext,key_id,payload_version,created_at,updated_at)
     VALUES(?,?,?,?,?,1,?,?) ON CONFLICT(tenant_id,entity_type,entity_id) DO UPDATE SET ciphertext=excluded.ciphertext,key_id=excluded.key_id,updated_at=excluded.updated_at`)
-    .bind(TENANT, "contact", contactId, ciphertext, keyId, now, now);
+    .bind(TENANT, entityType, entityId, ciphertext, keyId, now, now);
 }
 function lookupStatements(db: D1DatabaseBinding, contactId: string, kind: "email" | "phone", candidates: Array<{ keyId: string; digest: string }>, now: string): D1StatementBinding[] {
   return candidates.map((candidate) => db.prepare(`INSERT INTO crm_pii_lookup_hashes (tenant_id,entity_type,entity_id,identity_type,key_id,lookup_hmac,created_at)
@@ -74,6 +74,7 @@ export async function syncPaidCustomerToCrm(env: CloudflareWorkerEnv, input: Pai
   const paymentNotes = JSON.stringify({ product_id: input.productId, product: input.product.label, currency: input.currency, purchase_type: input.product.purchaseType, plan_code: input.planCode || "" });
   const paymentId = `paystack-${input.reference}`;
   const statements: D1StatementBinding[] = [];
+  const stage = input.productId.startsWith("website-") ? "accepted" : "live";
   let created = false;
 
   if (!contactId) {
@@ -95,21 +96,27 @@ export async function syncPaidCustomerToCrm(env: CloudflareWorkerEnv, input: Pai
     const emailToken = activeToken(env, emailCandidates);
     const phoneToken = activeToken(env, phoneCandidates);
     statements.push(db.prepare(`INSERT INTO crm_contacts (tenant_id,id,business_name,email,phone,lead_status,pipeline_stage,source,next_follow_up_date,created_at,updated_at)
-      VALUES(?,?,?,?,?,'active_client','live','website_inbound','',?,?)`).bind(TENANT, contactId, input.name, emailToken, phoneToken, now, now));
-    statements.push(vaultStatement(db, contactId, ciphertext, encryptedPiiKeyId(ciphertext), now));
+      VALUES(?,?,'',?,?,'active_client',?,'website_inbound','',?,?)`).bind(TENANT, contactId, emailToken, phoneToken, stage, now, now));
+    statements.push(vaultStatement(db, "contact", contactId, ciphertext, encryptedPiiKeyId(ciphertext), now));
     statements.push(...lookupStatements(db, contactId, "email", emailCandidates, now));
     statements.push(...lookupStatements(db, contactId, "phone", phoneCandidates, now));
   } else {
-    statements.push(db.prepare(`UPDATE crm_contacts SET lead_status='active_client',pipeline_stage='live',source='website_inbound',updated_at=? WHERE tenant_id=? AND id=?`).bind(now, TENANT, contactId));
+    // Never change the lead source: it decides who earns commission. Only move the stage forward.
+    statements.push(db.prepare(`UPDATE crm_contacts SET lead_status='active_client',pipeline_stage=CASE WHEN pipeline_stage='live' THEN 'live' ELSE ? END,updated_at=? WHERE tenant_id=? AND id=?`).bind(stage, now, TENANT, contactId));
   }
 
   statements.push(db.prepare(`INSERT OR IGNORE INTO crm_payments (tenant_id,id,contact_id,invoice_id,amount_cents,paid_on,method,reference,notes,created_at)
-    VALUES(?,?,?,NULL,?,?,?,?,?,?)`).bind(TENANT, paymentId, contactId, Math.round(input.amountSubunit / 1), input.paidAt, "paystack", input.reference, paymentNotes, now));
+    VALUES(?,?,?,NULL,?,?,?,'','',?)`).bind(TENANT, paymentId, contactId, input.amountSubunit, input.paidAt, "paystack", now));
+  // The Billing tab reads these from the encrypted vault and fails if the record is missing.
+  const paymentCipher = await encryptPii(env, { tenantId: TENANT, entityType: "payment", entityId: paymentId }, JSON.stringify({ reference: input.reference, notes: paymentNotes }));
+  statements.push(vaultStatement(db, "payment", paymentId, paymentCipher, encryptedPiiKeyId(paymentCipher), now));
 
   if (input.product.kind === "recurring" && input.planCode) {
     const recurringId = `paystack-recurring-${input.planCode}-${contactId}`;
     statements.push(db.prepare(`INSERT OR IGNORE INTO crm_recurring_items (tenant_id,id,contact_id,item_type,description,amount_cents,frequency,next_due_on,last_paid_on,active,created_at,updated_at)
-      VALUES(?,?,?,?,?,?,?,?,?,1,?,?)`).bind(TENANT, recurringId, contactId, input.productId.startsWith("retainer-") ? "retainer" : "hosting", input.product.label, input.amountSubunit, input.product.frequency || "monthly", nextDueDate(input.paidAt, input.product.frequency || "monthly"), input.paidAt, now, now));
+      VALUES(?,?,?,?,?,?,?,?,?,1,?,?)`).bind(TENANT, recurringId, contactId, input.productId.startsWith("retainer-") ? "retainer" : "hosting", "", input.amountSubunit, input.product.frequency || "monthly", nextDueDate(input.paidAt, input.product.frequency || "monthly"), input.paidAt, now, now));
+    const recurringCipher = await encryptPii(env, { tenantId: TENANT, entityType: "recurring_item", entityId: recurringId }, JSON.stringify({ description: input.product.label }));
+    statements.push(vaultStatement(db, "recurring_item", recurringId, recurringCipher, encryptedPiiKeyId(recurringCipher), now));
   }
   statements.push(db.prepare(`INSERT OR IGNORE INTO crm_audit_events (tenant_id,id,actor_user_id,action,entity_type,entity_id,created_at,metadata_json)
     VALUES(?,?,?,'payment.received','contact',?,?,?)`).bind(TENANT, crypto.randomUUID(), "system:paystack", contactId, now, paymentNotes));

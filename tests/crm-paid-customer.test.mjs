@@ -1,0 +1,52 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { syncPaidCustomerToCrm } from "../cloudflare/crm-paid-customer.ts";
+import { LIVE_CATALOGUE } from "../cloudflare/paystack.ts";
+
+const env = (db) => ({
+  CRM_DB: db,
+  CRM_PII_ENCRYPTION_KEYRING_JSON: JSON.stringify({ testenc: Buffer.alloc(32, 31).toString("base64url") }),
+  CRM_PII_ACTIVE_ENCRYPTION_KEY_ID: "testenc",
+  CRM_PII_LOOKUP_KEYRING_JSON: JSON.stringify({ testlookup: Buffer.alloc(32, 32).toString("base64url") }),
+  CRM_PII_ACTIVE_LOOKUP_KEY_ID: "testlookup",
+});
+function fakeDb(existing) {
+  const batches = [];
+  return {
+    batches,
+    prepare(sql) { const st = { sql, values: [], bind(...v) { st.values = v; return st; }, async first() { return existing && /crm_pii_lookup_hashes WHERE/u.test(sql) ? { entity_id: existing } : null; }, async all() { return { results: [] }; }, async run() { return { success: true }; } }; return st; },
+    async batch(list) { batches.push(list); return []; },
+  };
+}
+const input = (productId, extra = {}) => ({ name: "Ada Lovelace", whatsapp: "+27 82 123 4567", email: "ada@example.co.za", reference: "sud-live-1", amountSubunit: 175000, currency: "ZAR", paidAt: "2026-12-07T10:00:00Z", productId, product: LIVE_CATALOGUE[productId], planCode: null, ...extra });
+const vaultTypes = (batch) => batch.filter((s) => /INTO crm_pii_vault/u.test(s.sql)).map((s) => s.values[1]);
+
+test("a new paying customer gets encrypted vault records for the contact and the payment, and no plaintext name", async () => {
+  const db = fakeDb(null);
+  const r = await syncPaidCustomerToCrm(env(db), input("website-five-page-business-deposit"));
+  assert.equal(r.duplicate, false);
+  const batch = db.batches[0];
+  assert.deepEqual(vaultTypes(batch).sort(), ["contact", "payment"]);
+  const contact = batch.find((s) => /INTO crm_contacts/u.test(s.sql));
+  assert.match(contact.sql, /VALUES\(\?,\?,'',/u, "crm_contacts.business_name must stay empty, the name lives in the vault");
+  assert.ok(!JSON.stringify(batch.map((s) => s.values)).includes("Ada"));
+  const payment = batch.find((s) => /INTO crm_payments/u.test(s.sql));
+  assert.ok(!payment.values.includes("sud-live-1"), "payment reference is stored encrypted only");
+});
+
+test("a recurring plan also gets an encrypted recurring item record", async () => {
+  const id = "hosting-business-pro-monthly";
+  const db = fakeDb(null);
+  await syncPaidCustomerToCrm(env(db), input(id, { amountSubunit: LIVE_CATALOGUE[id].amountSubunit, planCode: LIVE_CATALOGUE[id].planCode }));
+  assert.deepEqual(vaultTypes(db.batches[0]).sort(), ["contact", "payment", "recurring_item"]);
+});
+
+test("an existing lead keeps its original source and is only moved forward", async () => {
+  const db = fakeDb("existing-contact");
+  const r = await syncPaidCustomerToCrm(env(db), input("website-five-page-business-deposit"));
+  assert.equal(r.duplicate, true);
+  const update = db.batches[0].find((s) => /UPDATE crm_contacts/u.test(s.sql));
+  assert.ok(update);
+  assert.ok(!/source\s*=/u.test(update.sql), "must not overwrite the lead source, it decides commission");
+  assert.ok(/CASE WHEN pipeline_stage='live'/u.test(update.sql));
+});
