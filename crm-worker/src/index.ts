@@ -773,7 +773,7 @@ export default {
       if (request.method === "GET" && env.ASSETS) {
         const response = await env.ASSETS.fetch(request);
         const headers = new Headers(response.headers);
-        headers.set("content-security-policy", "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'");
+        headers.set("content-security-policy", "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'");
         headers.set("x-frame-options", "DENY");
         headers.set("referrer-policy", "strict-origin-when-cross-origin");
         headers.set("x-content-type-options", "nosniff");
