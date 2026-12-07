@@ -12,7 +12,7 @@ The CRM Worker is deployed at `https://crm.straightupdigital.co.za` and producti
 
 A read-only local lead-import preflight was run at the owner's request: 2,755 contacts were structurally ready, zero were quarantined, with one duplicate-email excess and 74 duplicate-phone excesses. The preflight printed no PII and changed no source data; no production import has run. Historical Firestore data has not been inspected. Preserve the configured local SQLite database and all existing backup copies; retention and expiry controls for historical copies have not been verified. See [`PII_ENCRYPTION_STEP2.md`](PII_ENCRYPTION_STEP2.md) and [`CRM_PRODUCTION_MIGRATION_REVIEW.md`](CRM_PRODUCTION_MIGRATION_REVIEW.md) for evidence and blockers.
 
-Paystack checkout is not active on the public website. Test-mode work does not establish production payment readiness. Do not configure live payment keys or represent checkout as available until end-to-end verification and explicit owner approval are complete.
+Approved fixed-price Paystack Live checkout is enabled for website deposits, annual bundles, fixed-price edits, hosting and fixed-price retainers. Checkout requires name, WhatsApp number and email; variable-scope work remains enquiry-only. Successful verified payments are recorded in the isolated payment ledger and handed to the CRM paid-customer intake with encrypted PII. See [`docs/paystack-setup.md`](docs/paystack-setup.md) and [`spec/SPEC-paystack-live-checkout.md`](spec/SPEC-paystack-live-checkout.md) for the catalogue and security boundary.
 
 ## Representative commission schedule
 
@@ -48,7 +48,7 @@ npm run dev
 | `npm run build:cloudflare` | Build the website for Cloudflare |
 | `npm run worker:dry-run` | Dry-run the website Worker test environment |
 
-Do not deploy production from a dirty or unreviewed working tree. Production deployment remains subject to the PII release gate and all payment/email checks.
+Do not deploy production from a dirty or unreviewed working tree. Production deployment remains subject to the CRM PII release gate for CRM UI/data workflows, plus the payment and email checks documented for the website Worker.
 
 ## Main project paths
 

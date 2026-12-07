@@ -53,7 +53,7 @@ test("website packages and bundle calculation match the inspected live catalogue
 test("catalogue keeps enquiry-only payment boundaries", () => {
   const pricing = file("src/data/pricing.ts");
   const enquiry = file("shared/enquiry-service-options.mts");
-  assert.match(pricing, /Online checkout is not active/);
+  assert.match(pricing, /Approved fixed-price products can be paid securely online/);
   assert.match(enquiry, /"website-one-page-starter"/);
   assert.match(enquiry, /\[`website-\$\{websitePackage\.slug\}`/);
   assert.match(enquiry, /\[`bundle-\$\{bundle\.slug\}`/);

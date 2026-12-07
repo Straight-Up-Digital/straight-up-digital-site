@@ -67,6 +67,11 @@
           "binding": "CRM_DB",
           "database_name": "straight-up-digital-crm-eu",
           "database_id": "9aa8f292-532e-4e94-91cf-dfe79b4349ef"
+        },
+        {
+          "binding": "PAYMENTS_DB",
+          "database_name": "straight-up-digital-payments-eu",
+          "database_id": "4fb72090-c49e-45bd-b86f-ead27e16e144"
         }
       ],
       "vars": {

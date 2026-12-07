@@ -1,6 +1,7 @@
 ---
 import BaseLayout from "../layouts/BaseLayout.astro";
 import CtaBand from "../components/CtaBand.astro";
+import PaystackCheckout from "../components/PaystackCheckout.astro";
 import { bundleDiscountPercent, websiteBuildHostingBundles, websiteHostingBundles } from "../data/bundles";
 import { websiteBuildDeliverables } from "../data/pricing";
 
@@ -82,6 +83,7 @@ const formatZar = (amount: number): string => `R${amount.toLocaleString("en-US")
             </details>
 
             <div class="package-actions">
+              <PaystackCheckout productId={`bundle-${bundle.slug}-annual`} label={bundle.name} />
               <a class="btn btn--primary btn--on-ivory" href={`/contact?plan=bundle-${bundle.slug}&billing=annual#enquiry`}>Request discounted bundle quote</a>
               <a class="link-arrow" href="/pricing#hosting-packages">See monthly hosting plans</a>
             </div>
@@ -126,6 +128,7 @@ const formatZar = (amount: number): string => `R${amount.toLocaleString("en-US")
               {bundle.websitePackage.includes.slice(0, 3).map((item) => <li>{item}</li>)}
             </ul>
             <div class="package-actions">
+              <PaystackCheckout productId={`bundle-build-${bundle.slug}-annual`} label={bundle.name} />
               <a class="btn btn--primary btn--on-ivory" href={`/contact?plan=bundle-build-${bundle.slug}&billing=annual#enquiry`}>Request discounted bundle quote</a>
               <a class="link-arrow" href="/pricing#hosting-packages">See monthly hosting plans</a>
               <a class="link-arrow" href={`/services/website-design-and-development#package-${bundle.slug}`}>See full package scope</a>
@@ -139,7 +142,7 @@ const formatZar = (amount: number): string => `R${amount.toLocaleString("en-US")
         at the listed plan rate after the included first year. Standalone website
         builds remain 50% to start and 50% at launch after preview. A written
         quote confirms the bundle price, scope and any third-party fees. A request
-        does not charge you; online checkout is not active from this page.
+          can be paid securely online using the checkout buttons above.
       </p>
     </div>
   </section>
@@ -168,7 +171,7 @@ const formatZar = (amount: number): string => `R${amount.toLocaleString("en-US")
           first hosting year. After that included year, hosting renews annually
           at the plan's listed rate. Specialist features,
           third-party charges, domain extensions outside the chosen plan and extra
-          work are quoted separately. Online checkout is not active from this page.
+          work are quoted separately; only the displayed fixed-price bundle is payable online.
         </p>
       </div>
       <p style="margin-top: 28px;">
