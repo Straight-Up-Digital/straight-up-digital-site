@@ -110,7 +110,7 @@ export const domainOffer = {
 } as const;
 
 export const hostingBillingNotice =
-  "Choose monthly billing or an annual recurring plan. Annual pricing is equivalent to two months free compared with 12 monthly payments. A plan enquiry does not charge you. We confirm availability, inclusions, the plan start and first collection date in writing before you choose a payment method.";
+  "Choose monthly billing or an annual recurring plan. Annual pricing is equivalent to two months free compared with 12 monthly payments. Use the secure checkout on the plan you want; we confirm availability and the start date before provisioning.";
 
 export interface MonthlyRetainer {
   level: number;

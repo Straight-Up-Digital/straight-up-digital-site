@@ -78,8 +78,8 @@ test("hosting tiers show both billing choices and prefill the requested plan", (
     assert.ok(pricing.includes(label), `missing package content: ${label}`);
   }
   assert.match(home, /href: "\/pricing#hosting-packages"/);
-  assert.match(pricingPage, /contact\?plan=\$\{plan\.slug\}&billing=monthly#enquiry/);
-  assert.match(pricingPage, /contact\?plan=\$\{plan\.slug\}&billing=annual#enquiry/);
+  assert.match(pricingPage, /productId=\{`hosting-\$\{plan\.slug\}-monthly`\}/);
+  assert.match(pricingPage, /productId=\{`hosting-\$\{plan\.slug\}-annual`\}/);
   assert.match(pricingPage, /contact\?plan=domain#enquiry/);
   assert.match(serviceOptions, /Additional domain registration or renewal request/);
   assert.match(form, /data-plan-requests=\{JSON\.stringify\(planRequests\)\}/);
@@ -101,7 +101,7 @@ test("website and hosting bundles separate one-time builds from recurring hostin
   assert.match(bundleData, /hostingAnnualZar: hostingPlan\.priceAnnualZar/);
   assert.match(bundleData, /roundToNearestTen\(listedTotalZar/);
   assert.match(bundleData, /savingZar: listedTotalZar - priceZar/);
-  assert.match(bundlesPage, /can be paid securely online using the checkout buttons above/);
+  assert.match(bundlesPage, /Pay the fixed bundle price securely online using the checkout button above/);
   assert.match(bundlesPage, /Build list price:<\/strong> .*once-off/s);
   assert.match(bundlesPage, /Discounted bundle total:<\/strong> \{formatZar\(bundle\.annual\.priceZar\)\} once-off, paid in full/s);
   assert.match(bundlesPage, /bundleDiscountPercent/);
@@ -292,4 +292,15 @@ test("public audit copy describes reviewed reports without promising the disable
   assert.match(faqs, /How do I request a hosting plan/);
   assert.match(digitalAudit, /Then we send you a report/);
   assert.match(digitalAudit, /Ask a question or arrange a discussion with us/);
+});
+
+test("public marketing copy explains the offer and reflects live checkout", () => {
+  assert.match(home, /Fixed-price websites, business email, free audits and ongoing digital support/);
+  assert.match(home, /Websites and free audits for small businesses/);
+  assert.doesNotMatch(home, /Buy now.*we don't take payment on this site yet/s);
+  assert.match(pricingPage, /productId=\{`hosting-\$\{plan\.slug\}-monthly`\}/);
+  assert.doesNotMatch(pricingPage, /Request monthly/);
+  assert.match(bundlesPage, /Pay the fixed bundle price securely online/);
+  assert.doesNotMatch(bundlesPage, /Request discounted bundle quote/);
+  assert.match(siteData, /fixed-price websites, provides business email and hosting, offers ongoing digital support/);
 });
