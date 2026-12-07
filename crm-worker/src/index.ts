@@ -2,6 +2,7 @@ import { financeApi } from "./finance.ts";
 import { enquiryApi } from "./enquiries.ts";
 import { commissionAgreementApi } from "./agreements.ts";
 import { migrationApi } from "./migration.ts";
+import { templatesApi } from "./templates.ts";
 import { decryptPii } from "./pii.ts";
 import {
   lookupIdentityCandidates,
@@ -610,6 +611,10 @@ async function createActivity(request: Request, session: Session, env: Env, cont
   if (typeof direction !== "string" || !["inbound", "outbound", "internal"].includes(direction)) return err(400, "Invalid activity direction");
   if (typeof summary !== "string" || !summary.trim() || summary.length > 2000 || typeof outcome !== "string" || outcome.length > 1000) return err(400, "Add a short summary and an outcome of at most 1,000 characters");
   if (!await contactIsVisible(session, db, contactId)) return err(404, "Contact not found");
+  if (direction === "outbound" && ["call", "message", "email"].includes(eventType)) {
+    const status = await db.prepare("SELECT lead_status FROM crm_contacts WHERE tenant_id=? AND id=?").bind(TENANT, contactId).first<{ lead_status: string }>();
+    if (status?.lead_status === "do_not_contact") return err(409, "This contact is marked do not contact. Outreach was not logged.");
+  }
   const id = crypto.randomUUID(), now = new Date().toISOString();
   const context = vaultContext(TENANT, "activity", id);
   const encrypted = await encryptVaultPayload(env, context, { summary: summary.trim(), outcome });
@@ -660,6 +665,8 @@ async function route(request: Request, env: Env): Promise<Response> {
   if (financeResponse) return financeResponse;
   const migrationResponse = await migrationApi(request, path, method, session, env);
   if (migrationResponse) return migrationResponse;
+  const templatesResponse = await templatesApi(request, path, method, session, env);
+  if (templatesResponse) return templatesResponse;
   const contactAssignmentMatch = path.match(/^\/api\/admin\/contacts\/([A-Za-z0-9_-]{1,128})\/assign$/u);
   if (contactAssignmentMatch && method === "POST") return assignContact(request, session, env, contactAssignmentMatch[1]);
   if (path === "/api/admin/users/reset" && method === "POST") {
