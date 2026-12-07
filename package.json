@@ -15,7 +15,7 @@
   "worker:dry-run": "npm run build:cloudflare && wrangler deploy --dry-run --env test",
   "crm:dry-run": "wrangler deploy --dry-run --env test --config ./crm-worker/wrangler.jsonc",
   "check:worker": "tsc --project tsconfig.cloudflare.json --noEmit",
-    "test": "node --test tests/enquiry.test.mjs tests/cloudflare-email.test.mjs tests/client-report.test.mjs tests/site-content.test.mjs tests/cloudflare-worker.test.mjs tests/firestore-storage.test.mjs tests/paystack.test.mjs tests/commissions.test.mjs tests/crm-auth.test.mjs tests/crm-invites.test.mjs tests/crm-agreements.test.mjs tests/crm-write.test.mjs tests/crm-contact-pages.test.mjs tests/crm-finance.test.mjs tests/crm-finance-ui.test.mjs tests/crm-payment-clear.test.mjs tests/crm-enquiries.test.mjs tests/crm-migration.test.mjs tests/crm-pii-crypto.test.mjs tests/crm-templates.test.mjs tests/crm-audit.test.mjs",
+    "test": "node --test tests/enquiry.test.mjs tests/cloudflare-email.test.mjs tests/client-report.test.mjs tests/site-content.test.mjs tests/cloudflare-worker.test.mjs tests/firestore-storage.test.mjs tests/paystack.test.mjs tests/commissions.test.mjs tests/crm-auth.test.mjs tests/crm-invites.test.mjs tests/crm-agreements.test.mjs tests/crm-write.test.mjs tests/crm-contact-pages.test.mjs tests/crm-finance.test.mjs tests/crm-finance-ui.test.mjs tests/crm-payment-clear.test.mjs tests/crm-enquiries.test.mjs tests/crm-migration.test.mjs tests/crm-pii-crypto.test.mjs tests/crm-templates.test.mjs tests/crm-audit.test.mjs tests/crm-sweeps.test.mjs",
   "test:links": "node scripts/check-links.mjs",
   "deploy": "npm run build:cloudflare && wrangler deploy --env production"
   },

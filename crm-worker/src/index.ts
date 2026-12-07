@@ -4,6 +4,7 @@ import { commissionAgreementApi } from "./agreements.ts";
 import { migrationApi } from "./migration.ts";
 import { templatesApi } from "./templates.ts";
 import { auditApi } from "./audit.ts";
+import { sweepsApi } from "./sweeps.ts";
 import { decryptPii } from "./pii.ts";
 import {
   lookupIdentityCandidates,
@@ -26,7 +27,7 @@ const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache
 
 type Role = "owner" | "admin" | "consultant";
 type User = { id: string; email: string; full_name: string; role: Role; active: number; commission_agreement_id: string };
-type Env = { CRM_DB: D1Database; ASSETS: Fetcher; APP_ENV: string; CRM_OWNER_SETUP_SECRET?: string; CRM_PII_RELEASE_READY?: string } & PiiCryptoEnv;
+type Env = { CRM_DB: D1Database; ASSETS: Fetcher; APP_ENV: string; CRM_OWNER_SETUP_SECRET?: string; CRM_PII_RELEASE_READY?: string; SERPAPI_KEY?: string; SWEEP_DAILY_CAP?: string } & PiiCryptoEnv;
 type Session = { user: User; csrf: string; tokenHash: string };
 type UserPii = { email: string; fullName: string };
 type ContactPii = {
@@ -670,6 +671,8 @@ async function route(request: Request, env: Env): Promise<Response> {
   if (templatesResponse) return templatesResponse;
   const auditResponse = await auditApi(request, path, method, session, env);
   if (auditResponse) return auditResponse;
+  const sweepsResponse = await sweepsApi(request, path, method, session, env);
+  if (sweepsResponse) return sweepsResponse;
   const contactAssignmentMatch = path.match(/^\/api\/admin\/contacts\/([A-Za-z0-9_-]{1,128})\/assign$/u);
   if (contactAssignmentMatch && method === "POST") return assignContact(request, session, env, contactAssignmentMatch[1]);
   if (path === "/api/admin/users/reset" && method === "POST") {
