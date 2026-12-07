@@ -1,5 +1,6 @@
-import type { CleanEnquiry } from "../netlify/lib/validation.mts";
-import type { CustomerReport } from "../netlify/lib/client-report.mts";
+import type { CleanEnquiry } from "../shared/validation.mts";
+import type { CustomerReport } from "../shared/client-report.mts";
+import type { PiiCryptoEnv } from "../shared/pii-vault.mts";
 
 export interface StaticAssetBinding { fetch(request: Request): Promise<Response> }
 export interface TcpSocketLike {
@@ -21,11 +22,20 @@ export interface IntakeFields {
 }
 export interface StoredEnquiry { id: string; receivedAt: string; fields: IntakeFields }
 export interface StoredReport { report: CustomerReport; expiresAt: string }
+export interface D1StatementBinding {
+  bind(...values: Array<string | number | null>): D1StatementBinding;
+  first<T extends Record<string, unknown>>(): Promise<T | null>;
+  run(): Promise<{ success: boolean; meta?: { changes?: number } }>;
+}
+export interface D1DatabaseBinding {
+  prepare(query: string): D1StatementBinding;
+  batch(statements: D1StatementBinding[]): Promise<Array<{ success: boolean; meta?: { changes?: number } }>>;
+}
 
-export interface CloudflareWorkerEnv {
+export interface CloudflareWorkerEnv extends PiiCryptoEnv {
   ASSETS: StaticAssetBinding;
-  CRM_DB?: D1Database;
-  CRM_ADMIN_PASSWORD?: string;
+  PAYMENTS_DB?: D1DatabaseBinding;
+  CRM_DB?: D1DatabaseBinding;
   FIRESTORE_PROJECT_ID?: string;
   GOOGLE_FIRESTORE_SERVICE_ACCOUNT_JSON?: string;
   APP_ENV?: string;
@@ -45,6 +55,9 @@ export interface CloudflareWorkerEnv {
   POSTMARK_MESSAGE_STREAM?: string;
   TURNSTILE_SECRET_KEY?: string;
   TURNSTILE_SITE_KEY?: string;
+  PAYSTACK_SECRET_KEY?: string;
+  PAYSTACK_WEBHOOK_SECRET?: string;
+  PAYSTACK_WEBHOOK_PREVIOUS_SECRET?: string;
   CRM_ENQUIRY_SYNC_TOKEN?: string;
   AUDIT_REPORTS_ENABLED?: string;
   AUDIT_REPORT_PUBLISH_TOKEN?: string;

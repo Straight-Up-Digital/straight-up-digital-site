@@ -1,4 +1,4 @@
-import type { CleanEnquiry } from "../netlify/lib/validation.mts";
+import type { CleanEnquiry } from "../shared/validation.mts";
 import type { CloudflareWorkerEnv, SocketConnect } from "./types.ts";
 
 export class EmailConfigError extends Error {}
@@ -9,7 +9,8 @@ const validAddress = (value: string): boolean => /^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]
 
 function buildEnquiry(enquiry: CleanEnquiry) {
   const label = enquiry.service === "Online audit report response" ? "online audit report response" : enquiry.formType === "audit" ? "audit request" : "enquiry";
-  const subject = cleanHeader(`New ${label} — ${enquiry.businessName || "website visitor"}`);
+  const subject = cleanHeader(`New ${label}: ${enquiry.businessName || "website visitor"}`);
+  const replyLink = `mailto:${enquiry.email}?subject=${encodeURIComponent(`Re: ${subject}`)}`;
   const rows: [string, string][] = [
     ["Business", enquiry.businessName], ["Website", enquiry.websiteUrl || "Not supplied"],
     ["Email", enquiry.email], ["Phone", enquiry.phone || "Not supplied"],
@@ -17,8 +18,8 @@ function buildEnquiry(enquiry: CleanEnquiry) {
     ["Consent", `${enquiry.consentTextVersion} at ${enquiry.consentTimestamp}`], ["Source", enquiry.source],
   ];
   if (enquiry.name) rows.unshift(["Name", enquiry.name]);
-  const text = [`New ${label} from the Straight Up Digital website.`, "", ...rows.map(([key, value]) => `${key}: ${value}`)].join("\n");
-  const html = `<div style="font-family:Arial,Helvetica,sans-serif;color:#111;line-height:1.5"><h1>New ${escapeHtml(label)}</h1><table cellpadding="0" cellspacing="0" style="border-collapse:collapse;width:100%;max-width:640px">${rows.map(([key, value]) => `<tr><th style="text-align:left;padding:8px 12px 8px 0;vertical-align:top;width:120px;border-bottom:1px solid #eee">${escapeHtml(key)}</th><td style="padding:8px 0;border-bottom:1px solid #eee;white-space:pre-wrap">${escapeHtml(value)}</td></tr>`).join("")}</table></div>`;
+  const text = [`New ${label} from the Straight Up Digital website.`, "", ...rows.map(([key, value]) => `${key}: ${value}`), "", `Reply to this enquiry: ${replyLink}`].join("\n");
+  const html = `<div style="font-family:Arial,Helvetica,sans-serif;color:#111;line-height:1.5"><h1>New ${escapeHtml(label)}</h1><p><a href="${escapeHtml(replyLink)}" style="display:inline-block;padding:10px 16px;background:#132b50;color:#fff;text-decoration:none;border-radius:6px">Reply to this enquiry</a></p><table cellpadding="0" cellspacing="0" style="border-collapse:collapse;width:100%;max-width:640px">${rows.map(([key, value]) => `<tr><th style="text-align:left;padding:8px 12px 8px 0;vertical-align:top;width:120px;border-bottom:1px solid #eee">${escapeHtml(key)}</th><td style="padding:8px 0;border-bottom:1px solid #eee;white-space:pre-wrap">${escapeHtml(value)}</td></tr>`).join("")}</table></div>`;
   return { subject, text, html };
 }
 
@@ -135,6 +136,25 @@ async function sendZoho(input: { from: string; to: string; replyTo?: string; sub
 const ZOHO_MAIL_SCOPES = "ZohoMail.accounts.READ,ZohoMail.messages.CREATE";
 const ZOHO_API_TIMEOUT_MS = 5_000;
 
+export type SafeZohoFailure = { stage: "oauth" | "accounts" | "sender" | "message"; category: string; httpStatus?: number };
+
+export function safeZohoFailure(error: unknown): SafeZohoFailure | null {
+  if (!(error instanceof Error)) return null;
+  const message = error.message;
+  if (message === "zoho_sender_identity_not_authorized") return { stage: "sender", category: "identity_not_authorized" };
+  if (message === "zoho_oauth_token_missing") return { stage: "oauth", category: "token_missing" };
+  if (message === "zoho_message_rejected") return { stage: "message", category: "rejected" };
+  const match = /^zoho_(oauth|accounts|message)_(timeout|network_error|invalid_response|http_(\d{3}))$/.exec(message);
+  if (!match) return null;
+  const stage = match[1] as "oauth" | "accounts" | "message";
+  if (match[2] === "http_" + match[3]) {
+    const status = Number(match[3]);
+    if (status < 100 || status > 599) return null;
+    return { stage, category: "http_error", httpStatus: status };
+  }
+  return { stage, category: match[2] };
+}
+
 async function zohoJson(url: string, init: RequestInit, stage: string): Promise<Record<string, unknown>> {
   let response: Response;
   try {
@@ -151,6 +171,22 @@ async function zohoJson(url: string, init: RequestInit, stage: string): Promise<
   } catch {
     throw new Error(`zoho_${stage}_invalid_response`);
   }
+}
+
+function zohoSenderMatchesAccount(item: Record<string, unknown>, requestedFrom: string): boolean {
+  const target = requestedFrom.trim().toLowerCase();
+  if (typeof item.primaryEmailAddress === "string" && item.primaryEmailAddress.trim().toLowerCase() === target) return true;
+  const mailboxAlias = Array.isArray(item.emailAddress) && item.emailAddress.some((entry) => {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) return false;
+    const address = entry as Record<string, unknown>;
+    return address.isAlias === true && address.isConfirmed === true && typeof address.mailId === "string" && address.mailId.trim().toLowerCase() === target;
+  });
+  const verifiedSendAs = Array.isArray(item.sendMailDetails) && item.sendMailDetails.some((entry) => {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) return false;
+    const sender = entry as Record<string, unknown>;
+    return typeof sender.fromAddress === "string" && sender.fromAddress.trim().toLowerCase() === target && sender.validated === true && sender.status === true;
+  });
+  return mailboxAlias || verifiedSendAs;
 }
 
 async function sendZohoMailApi(input: { from: string; to: string; replyTo?: string; subject: string; text: string; html: string }, env: CloudflareWorkerEnv): Promise<void> {
@@ -176,10 +212,10 @@ async function sendZohoMailApi(input: { from: string; to: string; replyTo?: stri
   const accounts = await zohoJson("https://mail.zoho.com/api/accounts", { headers: authHeaders }, "accounts");
   const data = accounts.data;
   const account = Array.isArray(data)
-    ? data.find((item) => item && typeof item === "object" && String((item as Record<string, unknown>).primaryEmailAddress || "").toLowerCase() === input.from.toLowerCase()) as Record<string, unknown> | undefined
+    ? data.find((item) => item && typeof item === "object" && !Array.isArray(item) && zohoSenderMatchesAccount(item as Record<string, unknown>, input.from)) as Record<string, unknown> | undefined
     : undefined;
   const accountId = account?.accountId;
-  if (typeof accountId !== "string" && typeof accountId !== "number") throw new Error("zoho_sender_account_not_found");
+  if (typeof accountId !== "string" && typeof accountId !== "number") throw new Error("zoho_sender_identity_not_authorized");
 
   const message = await zohoJson(`https://mail.zoho.com/api/accounts/${encodeURIComponent(String(accountId))}/messages`, {
     method: "POST",
@@ -215,7 +251,7 @@ export async function sendEnquiryEmail(enquiry: CleanEnquiry, env: CloudflareWor
   const from = (env.ENQUIRY_FROM_EMAIL || "").trim();
   if (!provider) throw new EmailConfigError("No email provider is configured.");
   if (provider === "console") {
-    console.log(JSON.stringify({ event: enquiry.service === "Online audit report response" ? "audit_report_response_console_transport" : "enquiry_console_transport", form_type: enquiry.formType, service: enquiry.service }));
+    console.log(JSON.stringify({ event: enquiry.service === "Online audit report response" ? "audit_report_response_console_transport" : "enquiry_console_transport", form_type: enquiry.formType }));
     return { provider };
   }
   if (!to || !from || !validAddress(to) || !validAddress(from)) throw new EmailConfigError("The configured email destination or sender is invalid.");

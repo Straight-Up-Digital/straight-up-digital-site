@@ -1,42 +1,47 @@
-# Owner-confirmed details and current launch checklist
+# Owner details and current launch checklist
 
-Updated 18 November 2026. This file distinguishes public facts from operational work that remains. No street address, company-registration number, founder photo, or unapproved service-area claim is invented.
+**Updated:** 3 December 2026. This file records verified project status and separates code readiness from production readiness. Straight Up Digital is a sole-proprietor trading identity, not described as a registered company.
 
-## Confirmed public details
+## Public business details
 
 | Item | Current information |
 | --- | --- |
-| Business identity | St. John Ritchie trading as Straight Up Digital. Do not call the sole proprietorship a registered company. |
-| Locality | Port Alfred, Eastern Cape, South Africa. No street address is published. |
+| Business identity | St. John Ritchie trading as Straight Up Digital. |
+| Public presence | Proudly South African, online-only, serving clients nationwide. No public street address or walk-in store. |
 | Contact | `Hello@straightupdigital.co.za` and `+27 62 065 3503`. |
-| Hosting tiers | Starter Brand R129/month, Business Pro R249/month, and Team Unlimited R449/month. Customers submit a request; availability and terms are confirmed before payment or provisioning. |
-| Domains | Domain registration is a separate annual add-on; the published .co.za range is indicative and must be confirmed with the reseller. |
-| Audits | The free audit is owner-run in the private Business Auditor. Online customer reports are disabled in production; the owner reviews findings before sharing results. |
-| Analytics | Tracking is disabled. Reputation/review checks remain in development and are not currently offered as a finished service. |
-| Canonical metadata | Uses `https://straightupdigital.co.za/`; this does not mean the domain has been registered or connected. |
+| Website | Cloudflare Worker custom domains are configured for the apex and `www` hostnames. |
+| Analytics | Tracking is disabled. |
+| Online audit reports | Disabled in production; reports require owner review before publication. |
+| Paystack | Checkout is not active on the public website. Do not enter live keys or promise live checkout before the remaining payment gates pass. |
 
-## Cloudflare production status
+## Website and CRM status
 
-The static Astro site is live on `https://straight-up-digital-cloudflare.stjohn-toperformer.workers.dev`. Read-only checks returned HTTP 200 for the homepage, contact page and privacy page. The public contact/audit forms use the Cloudflare Worker API, not Netlify Forms. Production email uses Zoho Mail API and the recipient is `straightupdigital@zohomail.com`. The production Firestore database is in `africa-south1` (Johannesburg).
+The Astro website and enquiry Worker are hosted on Cloudflare. Enquiry code is covered by synthetic validation, encryption and Zoho API tests. The website code's production config binds the EU CRM D1 database and its production intake code can write enquiries there; the impact of deploying the current code on production intake has not been tested end to end. A synthetic test does not prove a production message reached the inbox or that the complete production CRM sync is operating end to end. Do not send real enquiries as tests without explicit coordination.
 
-A synthetic contact submission returned HTTP 200. The Zoho API accepted the email request, but inbox arrival was not independently verified. The same synthetic Firestore row was imported by the real CRM sync routine into an isolated SQLite database, acknowledged, and removed from the Firestore queue. It contained fake test data only.
+The CRM Worker is deployed at `https://crm.straightupdigital.co.za`. Production D1 is in the EU jurisdiction and has schema migrations `0001`–`0009`. Production encryption and lookup keyrings are installed on the website and CRM Workers; key values must remain out of Git, chat and this document. The first owner setup is complete and the one-time setup secret is absent from the current Worker. The CRM is not ready for real customer records.
 
-## Data handling and privacy
+The CRM's public production workflow APIs remain behind the fail-closed `CRM_PII_RELEASE_READY=false` gate. After the latest deployment on 3 December, checks returned HTTP 200 from `/api/health`, `complete:true, configured:false` from `/api/setup/status`, and HTTP 503 from `/api/contacts`. The current CRM Worker version is `cf82ed14-67fa-432e-a90a-82f39cbb13ef`. Aggregate-only production checks found one owner, zero representatives, zero contacts, zero website enquiries, zero migration runs, and zero signed commission agreements. Do not enable the flag, invite representatives, or import customer records until the remaining controls are verified.
 
-The updated privacy notice describes Cloudflare edge processing, Firestore storage in Johannesburg, Zoho Mail processing in its United States data centre, and the local CRM import. A South African Firestore region alone does not establish POPIA compliance. The owner/adviser still needs to review the legal basis and safeguards for cross-border processing and decide/document retention for Zoho mailbox and local CRM copies.
+## Historical data and backups: non-destructive hold
 
-The Python Business Auditor and CRM remain private and bound to `127.0.0.1`; do not expose them through a public tunnel. Enquiry rows are kept in Firestore until the owner imports and acknowledges them; the queue copy is then deleted. The local CRM and mailbox copies do not have an automated deletion schedule configured.
+- Do not import, transform, inspect row values from, or delete the historical local SQLite database.
+- Firestore history has not been inspected. Do not import or delete historical Firestore records as part of this release work.
+- Preserve existing encrypted D1/R2 backup copies and local archives. Do not expire or remove backups as an assumed cleanup step.
+- A complete retention schedule and backup expiry configuration have not been verified. Do not claim one is configured.
+- Any later restore or migration requires a separately approved controlled procedure, an intact backup verification, access controls, and a documented rollback plan.
 
-## Still to complete before broader launch
+## Remaining launch gates
 
-| Item | Current status and next action |
+| Gate | Current status / action |
 | --- | --- |
-| Online customer reports | Disabled in production (`AUDIT_REPORTS_ENABLED=false`); `AUDIT_REPORT_PUBLISH_TOKEN` is not set on the Worker, and the local `CLOUDFLARE_AUDIT_REPORT_PUBLISH_TOKEN` is unset. Configure a separate secret, allowlist the workers.dev hostname, and run synthetic publish/render/respond/revoke/expiry tests before enabling. See [`docs/online-report-setup.md`](docs/online-report-setup.md). |
-| Zoho inbox verification | API acceptance was observed, but the message was not independently located in the inbox during this session. Verify before calling email delivery fully end-to-end. |
-| Custom domain and DNS | `straightupdigital.co.za` remains unpurchased/unconfigured; public DNS previously returned NXDOMAIN. Do not purchase or change DNS without separate owner approval. Preserve Zoho mail records if a domain cutover is later approved. |
-| Paystack | No merchant onboarding/KYC, recurring method, test keys/plan codes, Worker checkout endpoint, verified webhook or production secret is configured. Current calls to action are manual plan requests. See [`docs/paystack-setup.md`](docs/paystack-setup.md). |
-| Hosting/domain resellers | No supplier account or paid service was created. Confirm current wholesale terms, VAT, quotas, backups, cancellation, support, renewals and margins before taking orders. |
-| Netlify leftovers | Legacy Netlify functions/config/forms remain in the repository. `.github/workflows/netlify-production.yml` still listens to `main` pushes/manual dispatch and was not changed. Do not push/merge to `main`, trigger Netlify or alter its build hooks without separate approval. |
-| Social/profile assets | No founder photo or social-profile URLs were supplied. Add only with exact approved assets/URLs and permission. |
+| CRM PII coverage | Open. Encrypt or keep unavailable every listed path; verify authorized decrypt, fail-closed key errors, role scoping, ciphertext at rest, and PII-free errors/logs using synthetic data only. |
+| Production API release barrier | Active on CRM version `cf82ed14-67fa-432e-a90a-82f39cbb13ef`: the live contacts endpoint returns 503 and `CRM_PII_RELEASE_READY=false`. Keep it closed until a reviewed release proves complete coverage. |
+| Owner onboarding | First-owner setup is complete. The one-time setup secret is absent. Login/workflows remain unavailable while the release gate is closed. |
+| Representative accounts | None exist. No rep access until the release gate is cleared and each signed commission agreement is verified. |
+| Historical data | A read-only preflight found 2,755 structurally ready contacts and zero quarantined, without printing or writing PII. No production import was run. Firestore remains uninspected and backups are preserved. |
+| Enquiry end-to-end | Unit and synthetic tests pass; production inbox arrival and CRM processing still need a controlled synthetic end-to-end check after the relevant routes are safe. |
+| Paystack | Public checkout and live credentials remain off. Complete end-to-end payment, webhook, cancellation/refund and lifecycle verification before requesting live activation. |
+| Netlify | Netlify code/workflow references were removed on the Cloudflare branch. Dashboard project and build-hook cleanup has not been verified. |
+| Release | PR #2 was merged to `main` as `05e587ba2eb76033959af1ffbf25289b6a787c3d`. CRM version `cf82ed14-67fa-432e-a90a-82f39cbb13ef` was deployed on 3 December with the API gate closed; the website Worker was not deployed and remains on version `e2495171-94c7-47f8-9dfa-335e64d11044`. Keep code deployment separate from the release-gate activation; do not enable customer workflows while privacy, agreement, migration, and smoke-test gates remain open. |
 
-See [`TODO.md`](TODO.md) for the detailed technical completion record and current priorities.
+See [`TODO.md`](TODO.md), [`PII_ENCRYPTION_STEP2.md`](PII_ENCRYPTION_STEP2.md), and [`CRM_PRODUCTION_MIGRATION_REVIEW.md`](CRM_PRODUCTION_MIGRATION_REVIEW.md) for the implementation record and detailed evidence.

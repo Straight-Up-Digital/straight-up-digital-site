@@ -1,4 +1,4 @@
-import { createReportToken, normalizeCustomerReport, readJsonBodyLimited, reportFlowReady } from "../netlify/lib/client-report.mts";
+import { createReportToken, normalizeCustomerReport, readJsonBodyLimited, reportFlowReady } from "../shared/client-report.mts";
 import { decodeCursor, createReportKey, type PrivateDataStore } from "./storage.ts";
 import { FirestoreError } from "./firestore.ts";
 import { bearerAuthorized, isProduction, rateLimit, RateLimitUnavailable } from "./security.ts";
@@ -20,7 +20,6 @@ async function protectedRateLimit(request: Request, env: CloudflareWorkerEnv, de
       ...(error.stage ? { firestore_stage: error.stage } : {}),
       ...(error.failureType ? { firestore_failure_type: error.failureType } : {}),
       ...(error.causeName ? { oauth_error_name: error.causeName } : {}),
-      ...(error.causeMessage ? { oauth_error_message: error.causeMessage } : {}),
     } : {};
     console.warn(JSON.stringify({ event: "request_rate_limit_unavailable", route, error_type: error instanceof Error ? error.name : "UnknownError", ...details }));
     return reportJsonResponse({ error: error instanceof RateLimitUnavailable ? "rate_limit_not_configured" : "rate_limit_unavailable" }, 503);
@@ -28,7 +27,7 @@ async function protectedRateLimit(request: Request, env: CloudflareWorkerEnv, de
 }
 
 const hostAllowlist = (env: CloudflareWorkerEnv): Set<string> => {
-  const configured = (env.PUBLIC_REPORT_HOSTS || "straight-up-digital-site.netlify.app,straightupdigital.co.za,www.straightupdigital.co.za")
+  const configured = (env.PUBLIC_REPORT_HOSTS || "straightupdigital.co.za,www.straightupdigital.co.za")
     .split(",").map((host) => host.trim().toLowerCase()).filter(Boolean);
   return new Set(configured);
 };
