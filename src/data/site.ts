@@ -9,12 +9,12 @@
 export const site = {
   name: "Straight Up Digital",
   shortName: "Straight Up",
-  tagline: "Intelligence. Visibility. Growth.",
+  tagline: "Websites, email and practical digital help.",
   description:
-    "Straight Up Digital builds fixed-price websites and offers free website and Google Business Profile audits, checked by a real person, for small businesses across South Africa. We work online only.",
+    "Straight Up Digital builds fixed-price websites, provides business email and hosting, offers ongoing digital support, and runs free website and Google Business Profile audits for small businesses across South Africa. We work online only.",
   /** Used as the short line under the logo in the footer. */
   positioning:
-    "Practical digital intelligence for small and growing businesses.",
+    "Websites, email and straightforward digital help for small businesses.",
 } as const;
 
 /** Owner-supplied public contact details. */

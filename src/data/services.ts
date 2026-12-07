@@ -154,7 +154,7 @@ export const services: Service[] = [
       "Client-supplied words, logo and photos for the Five-Page Business package",
       "Standalone builds: 50% to start and 50% at launch after a preview; discounted annual bundles are paid in full and include the first hosting year",
       "Booking-tool fees paid by the client for the Bookings & Appointments package",
-      "Small Online Shop orders come in by WhatsApp or email. Online card checkout isn't switched on yet; we'll only add it once it has been fully tested",
+      "Small Online Shop orders come in by WhatsApp or email. An integrated card checkout is outside this fixed package and would be scoped separately.",
     ],
   },
   {
@@ -171,10 +171,10 @@ export const services: Service[] = [
       "Starter Brand, Business Pro and Team Unlimited choices",
       "A .co.za domain included, with .com available on Team Unlimited",
       "Monthly recurring billing or an annual recurring Plan; annual pricing includes the equivalent of two months free",
-      "A written order and confirmed payment method after availability is checked",
+      "A secure checkout for approved fixed-price plans, followed by availability and start-date confirmation",
     ],
     note:
-      "Choose a plan to send a request. We confirm availability and the payment schedule in writing before collecting payment or provisioning the service.",
+      "Choose a plan and continue to the secure checkout. We confirm availability and the start date before provisioning the service.",
   },
   {
     slug: "website-improvements-and-on-page-seo",

@@ -22,7 +22,7 @@ import {
 import { pricingFaqs } from "../data/faqs";
 
 const description =
-  "Website design from R1,500, hosting from R129 a month and care plans from R249. Fixed scopes, written quotes and no surprise invoices.";
+  "Website design from R1,500, business email from R129 a month and support plans from R249. Compare fixed scopes, prices and secure checkout options.";
 const keywords =
   "website design prices South Africa, affordable website cost, website hosting price, monthly website care plans";
 const formatZar = (amount: number): string =>
@@ -34,7 +34,7 @@ const exampleFixPrice =
 ---
 
 <BaseLayout
-  title="Website Design Prices from R1,500 | Straight Up Digital"
+  title="Website Design Prices from R1,500 | Straight Up"
   description={description} keywords={keywords}
   canonicalPath="/pricing"
 >
@@ -43,7 +43,7 @@ const exampleFixPrice =
       <div>
         <p class="kicker">Pricing</p>
         <h1 class="page-hero__title">
-          Clear scope. Written quotes. No surprise invoices.
+          Website design prices, hosting and support plans.
         </h1>
         <div class="page-hero__actions">
           <a class="btn btn--primary" href="/contact">
@@ -54,7 +54,7 @@ const exampleFixPrice =
         </div>
       </div>
       <p class="page-hero__lede">
-        Start with a free audit, a once-off website, monthly hosting or a monthly care plan. Pay for hosting monthly or yearly. We confirm your order and payment schedule in writing before you choose how to pay.
+        Compare fixed-price website packages, business email plans and monthly support. Approved fixed-price products use secure online checkout; custom work remains enquiry-only.
       </p>
     </div>
   </section>
@@ -278,8 +278,8 @@ const exampleFixPrice =
                 </ul>
               </details>
               <div class="package-actions">
-                <a class="btn btn--primary btn--on-ivory" href={`/contact?plan=${plan.slug}&billing=monthly#enquiry`}>Request monthly</a>
-                <a class="link-arrow" href={`/contact?plan=${plan.slug}&billing=annual#enquiry`}>Ask about annual recurring billing</a>
+                <PaystackCheckout productId={`hosting-${plan.slug}-monthly`} label={`${plan.name} monthly hosting`} recurring />
+                <PaystackCheckout productId={`hosting-${plan.slug}-annual`} label={`${plan.name} annual hosting`} recurring />
               </div>
             </article>
           ))}
@@ -294,7 +294,7 @@ const exampleFixPrice =
         <div class="section-head">
           <div>
           <p class="kicker"><span>07</span> Monthly support</p>
-            <h3 class="h2" style="margin-top: 14px;">Consistent growth, without a big-agency contract.</h3>
+            <h3 class="h2" style="margin-top: 14px;">Regular digital help, without a big-agency contract.</h3>
           </div>
           <p class="body">
             Hosting is included in every retainer below. One monthly bill covers
@@ -394,8 +394,8 @@ const exampleFixPrice =
   </section>
 
   <CtaBand
-    title="Tell us the scope. We will put a number on it."
-    body="Choose a package or tell us what you need. We will confirm the deliverables, payment schedule and timing in writing, then explain the agreed payment method."
+    title="Need something outside the packages?"
+    body="Choose a package and pay online, or tell us what falls outside the listed scopes. We will confirm the work, price and timing in writing."
     primaryLabel="Get a quote"
     primaryHref="/contact"
     secondaryLabel="Start with an audit"
