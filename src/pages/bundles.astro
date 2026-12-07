@@ -1,18 +1,19 @@
 ---
 import BaseLayout from "../layouts/BaseLayout.astro";
 import CtaBand from "../components/CtaBand.astro";
+import PaystackCheckout from "../components/PaystackCheckout.astro";
 import { bundleDiscountPercent, websiteBuildHostingBundles, websiteHostingBundles } from "../data/bundles";
 import { websiteBuildDeliverables } from "../data/pricing";
 
 const description =
-  "Save 5% when you bundle a website with business email and a .co.za domain. Compare starter, five-page, restaurant, guest house and shop bundles.";
+  "Save 5% on a website plus the first year of hosting. Compare website, business email and .co.za domain bundles for small businesses.";
 const keywords =
   "website and email bundle, business email .co.za, website and hosting package, small business website bundle";
 const formatZar = (amount: number): string => `R${amount.toLocaleString("en-US")}`;
 ---
 
 <BaseLayout
-  title="Website & Business Email Bundles | Straight Up Digital"
+  title="Website and Hosting Bundles | Straight Up"
   description={description} keywords={keywords}
   canonicalPath="/bundles"
 >
@@ -21,7 +22,7 @@ const formatZar = (amount: number): string => `R${amount.toLocaleString("en-US")
       <div>
         <p class="kicker">Website + hosting bundles</p>
         <h1 class="page-hero__title">
-          Get your website and business email in one go.
+          Bundle your website with hosting and business email.
         </h1>
         <div class="page-hero__actions">
           <a class="btn btn--primary" href="#business-bundles">
@@ -32,7 +33,7 @@ const formatZar = (amount: number): string => `R${amount.toLocaleString("en-US")
         </div>
       </div>
       <p class="page-hero__lede">
-        Pick a one-page starter, a five-page business site, or a package for food, accommodation, bookings or a small shop. We check every request and quote it in writing before you pay anything.
+        Choose a fixed-price website package and add the hosting plan that fits. Annual bundles are paid once-off, include the first hosting year and are available through secure checkout.
       </p>
     </div>
   </section>
@@ -56,7 +57,7 @@ const formatZar = (amount: number): string => `R${amount.toLocaleString("en-US")
           <article class:list={["package-slot", "package-slot--retainer", "hosting-card", bundle.hostingPlan.featured && "hosting-card--featured"]}>
             {bundle.hostingPlan.featured && <span class="package-badge">Most popular</span>}
             <img class="package-icon" src="/brand/symbol.svg" alt="" width="42" height="34" loading="lazy" />
-            <p class="pricing-label">{bundleDiscountPercent}% annual bundle discount · request a quote</p>
+            <p class="pricing-label">{bundleDiscountPercent}% annual bundle discount · secure checkout</p>
             <h3>{bundle.name}</h3>
             <p class="hosting-card__headline">One-page starter website with {bundle.hostingPlan.name}.</p>
             <p class="hosting-card__best-for"><strong>Best for:</strong> {bundle.hostingPlan.bestFor}</p>
@@ -82,7 +83,8 @@ const formatZar = (amount: number): string => `R${amount.toLocaleString("en-US")
             </details>
 
             <div class="package-actions">
-              <a class="btn btn--primary btn--on-ivory" href={`/contact?plan=bundle-${bundle.slug}&billing=annual#enquiry`}>Request discounted bundle quote</a>
+              <PaystackCheckout productId={`bundle-${bundle.slug}-annual`} label={bundle.name} />
+              <a class="btn btn--primary btn--on-ivory" href={`/contact?plan=bundle-${bundle.slug}&billing=annual#enquiry`}>Ask about this bundle</a>
               <a class="link-arrow" href="/pricing#hosting-packages">See monthly hosting plans</a>
             </div>
           </article>
@@ -126,7 +128,8 @@ const formatZar = (amount: number): string => `R${amount.toLocaleString("en-US")
               {bundle.websitePackage.includes.slice(0, 3).map((item) => <li>{item}</li>)}
             </ul>
             <div class="package-actions">
-              <a class="btn btn--primary btn--on-ivory" href={`/contact?plan=bundle-build-${bundle.slug}&billing=annual#enquiry`}>Request discounted bundle quote</a>
+              <PaystackCheckout productId={`bundle-build-${bundle.slug}-annual`} label={bundle.name} />
+              <a class="btn btn--primary btn--on-ivory" href={`/contact?plan=bundle-build-${bundle.slug}&billing=annual#enquiry`}>Ask about this bundle</a>
               <a class="link-arrow" href="/pricing#hosting-packages">See monthly hosting plans</a>
               <a class="link-arrow" href={`/services/website-design-and-development#package-${bundle.slug}`}>See full package scope</a>
             </div>
@@ -138,8 +141,7 @@ const formatZar = (amount: number): string => `R${amount.toLocaleString("en-US")
         website build plus the first year of hosting. Annual hosting then recurs
         at the listed plan rate after the included first year. Standalone website
         builds remain 50% to start and 50% at launch after preview. A written
-        quote confirms the bundle price, scope and any third-party fees. A request
-        does not charge you; online checkout is not active from this page.
+        quote confirms the bundle price, scope and any third-party fees. Pay the fixed bundle price securely online using the checkout button above.
       </p>
     </div>
   </section>
@@ -168,7 +170,7 @@ const formatZar = (amount: number): string => `R${amount.toLocaleString("en-US")
           first hosting year. After that included year, hosting renews annually
           at the plan's listed rate. Specialist features,
           third-party charges, domain extensions outside the chosen plan and extra
-          work are quoted separately. Online checkout is not active from this page.
+          work are quoted separately; only the displayed fixed-price bundle is payable online.
         </p>
       </div>
       <p style="margin-top: 28px;">

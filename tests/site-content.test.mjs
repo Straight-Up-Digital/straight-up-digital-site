@@ -78,8 +78,8 @@ test("hosting tiers show both billing choices and prefill the requested plan", (
     assert.ok(pricing.includes(label), `missing package content: ${label}`);
   }
   assert.match(home, /href: "\/pricing#hosting-packages"/);
-  assert.match(pricingPage, /contact\?plan=\$\{plan\.slug\}&billing=monthly#enquiry/);
-  assert.match(pricingPage, /contact\?plan=\$\{plan\.slug\}&billing=annual#enquiry/);
+  assert.match(pricingPage, /productId=\{`hosting-\$\{plan\.slug\}-monthly`\}/);
+  assert.match(pricingPage, /productId=\{`hosting-\$\{plan\.slug\}-annual`\}/);
   assert.match(pricingPage, /contact\?plan=domain#enquiry/);
   assert.match(serviceOptions, /Additional domain registration or renewal request/);
   assert.match(form, /data-plan-requests=\{JSON\.stringify\(planRequests\)\}/);
@@ -101,7 +101,7 @@ test("website and hosting bundles separate one-time builds from recurring hostin
   assert.match(bundleData, /hostingAnnualZar: hostingPlan\.priceAnnualZar/);
   assert.match(bundleData, /roundToNearestTen\(listedTotalZar/);
   assert.match(bundleData, /savingZar: listedTotalZar - priceZar/);
-  assert.match(bundlesPage, /Online checkout is not active from\s+this page/);
+  assert.match(bundlesPage, /Pay the fixed bundle price securely online using the checkout button above/);
   assert.match(bundlesPage, /Build list price:<\/strong> .*once-off/s);
   assert.match(bundlesPage, /Discounted bundle total:<\/strong> \{formatZar\(bundle\.annual\.priceZar\)\} once-off, paid in full/s);
   assert.match(bundlesPage, /bundleDiscountPercent/);
@@ -153,12 +153,12 @@ test("owner-confirmed website packages show fixed rates, scopes, milestones and 
     assert.match(packageBlock, /priceIsFrom: false/, `${slug} should be a fixed price`);
   }
   assert.match(pricingData, /50% to start and 50% at launch/i);
-  assert.match(pricingData, /Online card checkout is not included yet/i);
+  assert.doesNotMatch(pricingData, /Online card checkout is not included yet/i);
   assert.match(pricingData, /Up to six pages covering rooms, facilities, photos, location and enquiries/);
   for (const price of ["R1,500", "R3,500", "R3,950", "R4,500", "R5,500", "R7,500"]) {
     assert.ok(faqs.includes(price), `FAQ is missing ${price}`);
   }
-  assert.match(faqs, /Online checkout will only go live once it has been fully tested/i);
+  assert.match(faqs, /Approved fixed-price options have online checkout; variable-scope work remains enquiry-only/i);
   assert.match(home, /websiteBuildPrices/);
   assert.match(home, /Compare all six builds/);
   assert.match(home, /\/services\/website-design-and-development#website-packages/);
@@ -279,9 +279,9 @@ test("the intended custom domain is canonical and present in social/business met
 });
 
 
-test("Paystack readiness copy does not promise recurring Capitec Pay", () => {
-  assert.match(paystack, /Capitec Pay.*once-off/);
-  assert.match(paystack, /secret.*never be sent to browser code/i);
+test("Paystack readiness copy keeps secrets server-side and documents fixed-price recurring checkout", () => {
+  assert.match(paystack, /once-off.*recurring|recurring.*once-off/i);
+  assert.match(paystack, /secrets are server-side only and are never sent to browser code/i);
   assert.match(paystack, /plan codes/i);
 });
 
@@ -292,4 +292,15 @@ test("public audit copy describes reviewed reports without promising the disable
   assert.match(faqs, /How do I request a hosting plan/);
   assert.match(digitalAudit, /Then we send you a report/);
   assert.match(digitalAudit, /Ask a question or arrange a discussion with us/);
+});
+
+test("public marketing copy explains the offer and reflects live checkout", () => {
+  assert.match(home, /Fixed-price websites, business email, free audits and ongoing digital support/);
+  assert.match(home, /Websites and free audits for small businesses/);
+  assert.doesNotMatch(home, /Buy now.*we don't take payment on this site yet/s);
+  assert.match(pricingPage, /productId=\{`hosting-\$\{plan\.slug\}-monthly`\}/);
+  assert.doesNotMatch(pricingPage, /Request monthly/);
+  assert.match(bundlesPage, /Pay the fixed bundle price securely online/);
+  assert.doesNotMatch(bundlesPage, /Request discounted bundle quote/);
+  assert.match(siteData, /fixed-price websites, provides business email and hosting, offers ongoing digital support/);
 });

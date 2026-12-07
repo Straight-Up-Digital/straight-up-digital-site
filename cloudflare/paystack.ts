@@ -1,6 +1,7 @@
-import { websiteHostingBundles } from "../src/data/bundles.ts";
-import { hostingPlans, onceOffEdits, websiteBuildPackages } from "../src/data/pricing.ts";
+import { websiteBuildHostingBundles, websiteHostingBundles } from "../src/data/bundles.ts";
+import { hostingPlans, monthlyRetainers, onceOffEdits, websiteBuildPackages } from "../src/data/pricing.ts";
 import { htmlResponse, jsonResponse, validEmail } from "./http.ts";
+import type { PaystackMetricsStore } from "./paystack-metrics-store.ts";
 import type { CloudflareWorkerEnv } from "./types.ts";
 
 export type PaymentOrderStatus = "pending" | "paid";
@@ -23,10 +24,34 @@ export interface PaymentOrderStore {
 
 export interface PaystackRouteDeps {
   store?: PaymentOrderStore;
+  metrics?: PaystackMetricsStore;
   fetcher?: typeof fetch;
   now?: () => number;
   newReference?: () => string;
+  crm?: (input: PaidCustomerSyncInput) => Promise<{ contactId: string; duplicate: boolean }>;
 }
+
+export type LiveCheckoutProduct = {
+  label: string;
+  amountSubunit: number;
+  kind: "once_off" | "recurring";
+  purchaseType: "once_off" | "recurring";
+  planCode?: string;
+  frequency?: "monthly" | "annual";
+};
+
+export type PaidCustomerSyncInput = {
+  name: string;
+  whatsapp: string;
+  email: string;
+  reference: string;
+  amountSubunit: number;
+  currency: "ZAR";
+  paidAt: string;
+  productId: string;
+  product: LiveCheckoutProduct;
+  planCode?: string | null;
+};
 
 interface TestProduct {
   label: string;
@@ -43,6 +68,47 @@ const TEST_CATALOG: Record<string, TestProduct> = {
   ...Object.fromEntries(hostingPlans.map((plan) => [`hosting-${plan.slug}-annual`, { label: `${plan.name} annual prepayment`, amountZar: plan.priceAnnualZar }])),
   ...Object.fromEntries(onceOffEdits.map((edit) => [`edit-${edit.slug}`, { label: edit.title, amountZar: edit.priceZar }])),
   ...Object.fromEntries(websiteHostingBundles.map((bundle) => [`bundle-${bundle.slug}-annual`, { label: `${bundle.name} annual bundle`, amountZar: bundle.annual.priceZar }])),
+};
+
+const livePlanCodes = {
+  "hosting-starter-brand-monthly": "PLN_lsgidn4g9jx873d",
+  "hosting-business-pro-monthly": "PLN_u2tyvxwsyfbnlhe",
+  "hosting-team-unlimited-monthly": "PLN_qu2ttaqvtvmkkxl",
+  "hosting-starter-brand-annual": "PLN_s5n7n7ojbmgixws",
+  "hosting-business-pro-annual": "PLN_jre0cepsgc65lm5",
+  "hosting-team-unlimited-annual": "PLN_5pftxm0mhetf8fs",
+  "retainer-basic-care-monthly": "PLN_8tzstgvxowyecab",
+  "retainer-local-visibility-monthly": "PLN_2buaxncrl0pdn6d",
+  "retainer-active-growth-monthly": "PLN_1ory114ufg57dwm",
+  "retainer-lead-builder-monthly": "PLN_7dnyctbeezptpva",
+  "retainer-full-digital-desk-monthly": "PLN_w34mjgr1ec11r61",
+} as const;
+
+const recurringProducts: Record<string, LiveCheckoutProduct> = {
+  ...Object.fromEntries(hostingPlans.flatMap((plan) => [
+    [`hosting-${plan.slug}-monthly`, { label: `${plan.name} monthly hosting`, amountSubunit: plan.priceMonthlyZar * 100, kind: "recurring", purchaseType: "recurring", planCode: livePlanCodes[`hosting-${plan.slug}-monthly` as keyof typeof livePlanCodes], frequency: "monthly" }],
+    [`hosting-${plan.slug}-annual`, { label: `${plan.name} annual hosting`, amountSubunit: plan.priceAnnualZar * 100, kind: "recurring", purchaseType: "recurring", planCode: livePlanCodes[`hosting-${plan.slug}-annual` as keyof typeof livePlanCodes], frequency: "annual" }],
+  ])),
+  ...Object.fromEntries(monthlyRetainers.map((retainer) => {
+    const slug = retainer.name.toLowerCase().replaceAll(" ", "-");
+    return [`retainer-${slug}-monthly`, { label: `${retainer.name} monthly support`, amountSubunit: retainer.priceZarPerMonth * 100, kind: "recurring", purchaseType: "recurring", planCode: livePlanCodes[`retainer-${slug}-monthly` as keyof typeof livePlanCodes], frequency: "monthly" }];
+  })),
+};
+
+export const LIVE_CATALOGUE: Record<string, LiveCheckoutProduct> = {
+  ...Object.fromEntries(websiteBuildPackages.map((websitePackage) => [`website-${websitePackage.slug}-deposit`, {
+    label: `${websitePackage.title} 50% start deposit`, amountSubunit: websitePackage.priceZar * 50, kind: "once_off", purchaseType: "once_off",
+  }])),
+  ...Object.fromEntries(websiteHostingBundles.map((bundle) => [`bundle-${bundle.slug}-annual`, {
+    label: `${bundle.name} annual bundle`, amountSubunit: bundle.annual.priceZar * 100, kind: "once_off", purchaseType: "once_off",
+  }])),
+  ...Object.fromEntries(websiteBuildHostingBundles.map((bundle) => [`bundle-build-${bundle.slug}-annual`, {
+    label: `${bundle.name} annual bundle`, amountSubunit: bundle.annual.priceZar * 100, kind: "once_off", purchaseType: "once_off",
+  }])),
+  ...Object.fromEntries(onceOffEdits.map((edit) => [`edit-${edit.slug}`, {
+    label: edit.title, amountSubunit: edit.priceZar * 100, kind: "once_off", purchaseType: "once_off",
+  }])),
+  ...recurringProducts,
 };
 
 const PAYSTACK_API = "https://api.paystack.co";
@@ -66,9 +132,26 @@ const methodNotAllowed = (allow: string): Response => new Response("Method not a
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   Boolean(value) && typeof value === "object" && !Array.isArray(value);
 
+export function parseCheckoutCustomer(body: Record<string, unknown>): { name: string; whatsapp: string; email: string } {
+  const name = typeof body.name === "string" ? body.name.trim() : "";
+  const whatsapp = typeof body.whatsapp === "string" ? body.whatsapp.trim() : "";
+  const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+  if (name.length < 2 || name.length > 240 || whatsapp.length > 40 || whatsapp.replace(/\D/gu, "").length < 7 || !validEmail(email)) {
+    throw new Error("Invalid checkout customer details");
+  }
+  return { name, whatsapp, email };
+}
+
 const testApiSecret = (env: CloudflareWorkerEnv): string | null => {
   const secret = env.PAYSTACK_SECRET_KEY || "";
   return env.APP_ENV === "test" && /^sk_test_[A-Za-z0-9_-]{16,256}$/.test(secret) ? secret : null;
+};
+
+const webhookApiSecret = (env: CloudflareWorkerEnv): string | null => {
+  const secret = env.PAYSTACK_SECRET_KEY || "";
+  if (env.APP_ENV === "test" && /^sk_test_[A-Za-z0-9_-]{16,256}$/.test(secret)) return secret;
+  if (env.APP_ENV === "production" && /^sk_live_[A-Za-z0-9_-]{16,256}$/.test(secret)) return secret;
+  return null;
 };
 
 const safeReference = (value: string): boolean => /^[A-Za-z0-9.=\-]{1,100}$/.test(value);
@@ -133,21 +216,29 @@ function timeoutSignal(): AbortSignal | undefined {
 }
 
 export async function handlePaystackInitialize(request: Request, env: CloudflareWorkerEnv, deps: PaystackRouteDeps = {}): Promise<Response> {
-  if (env.APP_ENV !== "test") return notFound();
+  if (env.APP_ENV !== "test" && env.APP_ENV !== "production") return notFound();
   if (request.method !== "POST") return methodNotAllowed("POST");
-  const secret = testApiSecret(env);
-  if (!secret || !deps.store) return jsonResponse({ ok: false, code: "checkout_unavailable" }, 503);
+  const production = env.APP_ENV === "production";
+  const secret = production ? webhookApiSecret(env) : testApiSecret(env);
+  if (!secret || (!production && !deps.store)) return jsonResponse({ ok: false, code: "checkout_unavailable" }, 503);
 
   const body = await parseJsonBody(request);
   if (!body) return jsonResponse({ ok: false, code: "invalid_request" }, 400);
-  const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+  let customer: { name: string; whatsapp: string; email: string } | null = null;
+  if (production) {
+    try { customer = parseCheckoutCustomer(body); }
+    catch { return jsonResponse({ ok: false, code: "invalid_checkout_customer" }, 422); }
+  }
+  const email = customer?.email || (typeof body.email === "string" ? body.email.trim().toLowerCase() : "");
   const productId = typeof body.product_id === "string" ? body.product_id.trim() : "";
-  const product = TEST_CATALOG[productId];
+  const liveProduct = production ? LIVE_CATALOGUE[productId] : undefined;
+  const testProduct = production ? undefined : TEST_CATALOG[productId];
+  const product = liveProduct || testProduct;
   if (!validEmail(email) || !product) return jsonResponse({ ok: false, code: "invalid_checkout_details" }, 422);
 
-  const amountSubunit = Math.round(product.amountZar * 100);
+  const amountSubunit = liveProduct ? liveProduct.amountSubunit : Math.round(testProduct!.amountZar * 100);
   if (!Number.isSafeInteger(amountSubunit) || amountSubunit < 100) return jsonResponse({ ok: false, code: "invalid_catalog_amount" }, 503);
-  const reference = (deps.newReference ?? (() => `sud-test-${crypto.randomUUID()}`))();
+  const reference = (deps.newReference ?? (() => `sud-${production ? "live" : "test"}-${crypto.randomUUID()}`))();
   if (!safeReference(reference)) return jsonResponse({ ok: false, code: "checkout_unavailable" }, 503);
 
   let paystackResponse: Response;
@@ -161,8 +252,13 @@ export async function handlePaystackInitialize(request: Request, env: Cloudflare
         amount: amountSubunit,
         currency: "ZAR",
         reference,
-        callback_url: TEST_CALLBACK_URL,
-        metadata: { product_id: productId, app_environment: "test" },
+        callback_url: production ? "https://straightupdigital.co.za/api/paystack/callback" : TEST_CALLBACK_URL,
+        ...(liveProduct?.kind === "recurring" ? { plan: liveProduct.planCode } : {}),
+        metadata: {
+          product_id: productId,
+          app_environment: env.APP_ENV,
+          ...(liveProduct ? { customer_name: customer?.name, customer_whatsapp: customer?.whatsapp, purchase_type: liveProduct.purchaseType, frequency: liveProduct.frequency || "" } : {}),
+        },
       }),
       ...(signal ? { signal } : {}),
     });
@@ -193,11 +289,13 @@ export async function handlePaystackInitialize(request: Request, env: Cloudflare
     status: "pending",
     createdAt: new Date((deps.now ?? Date.now)()).toISOString(),
   };
-  try {
-    await deps.store.createOrder(order);
-  } catch {
-    console.error(JSON.stringify({ event: "paystack_test_order_store_failed" }));
-    return jsonResponse({ ok: false, code: "checkout_temporarily_unavailable" }, 503);
+  if (!production) {
+    try {
+      await deps.store!.createOrder(order);
+    } catch {
+      console.error(JSON.stringify({ event: "paystack_test_order_store_failed" }));
+      return jsonResponse({ ok: false, code: "checkout_temporarily_unavailable" }, 503);
+    }
   }
 
   return jsonResponse({
@@ -207,7 +305,8 @@ export async function handlePaystackInitialize(request: Request, env: Cloudflare
     product_id: productId,
     amount_subunit: amountSubunit,
     currency: "ZAR",
-    test_mode: true,
+    test_mode: !production,
+    purchase_type: liveProduct?.purchaseType || "once_off",
   });
 }
 
@@ -262,14 +361,21 @@ async function verifyTransaction(reference: string, order: PaymentOrder, env: Cl
 const paymentResultPage = (paid: boolean, status = 200): Response => {
   const title = paid ? "Payment verified" : "Payment not confirmed";
   const detail = paid
-    ? "Paystack confirmed this test payment. No service has been provisioned by this test-only integration."
+    ? "Paystack confirmed this payment. Straight Up Digital will contact you using the details you supplied at checkout."
     : "Paystack has not confirmed a successful payment. No service has been marked as paid.";
   return htmlResponse(`<!doctype html><html lang="en-ZA"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} | Straight Up Digital</title><meta name="robots" content="noindex"><style>body{margin:0;background:#080a09;color:#f2f4ef;font-family:system-ui,sans-serif;line-height:1.6}main{max-width:620px;margin:0 auto;padding:64px 24px}h1{font-size:1.8rem;line-height:1.1}p{color:#c9cfcb}a{color:#a8ff65}</style></head><body><main><h1>${title}</h1><p>${detail}</p><p><a href="/pricing">Return to pricing</a></p></main></body></html>`, status);
 };
 
 export async function handlePaystackCallback(request: Request, env: CloudflareWorkerEnv, deps: PaystackRouteDeps = {}): Promise<Response> {
-  if (env.APP_ENV !== "test") return notFound();
+  if (env.APP_ENV !== "test" && env.APP_ENV !== "production") return notFound();
   if (request.method !== "GET") return methodNotAllowed("GET");
+  if (env.APP_ENV === "production") {
+    if (!webhookApiSecret(env)) return paymentResultPage(false, 503);
+    const reference = new URL(request.url).searchParams.get("reference") || "";
+    if (!safeReference(reference)) return paymentResultPage(false, 400);
+    const transaction = await verifyLiveMetricTransaction(reference, env, deps);
+    return paymentResultPage(Boolean(transaction), transaction ? 200 : 503);
+  }
   const secret = testApiSecret(env);
   if (!secret || !deps.store) return paymentResultPage(false, 503);
   const reference = new URL(request.url).searchParams.get("reference") || "";
@@ -356,7 +462,7 @@ export async function verifyPaystackWebhookSignature(rawBody: Uint8Array, header
   }
 
   const legacySignature = headers.get("x-paystack-signature") || "";
-  const apiSecret = testApiSecret(env);
+  const apiSecret = webhookApiSecret(env);
   if (!apiSecret || !/^[a-f0-9]{128}$/i.test(legacySignature)) return false;
   try {
     const expected = await hmacSha512Hex(apiSecret, rawBody);
@@ -367,8 +473,9 @@ export async function verifyPaystackWebhookSignature(rawBody: Uint8Array, header
 }
 
 export async function handlePaystackWebhook(request: Request, env: CloudflareWorkerEnv, deps: PaystackRouteDeps = {}): Promise<Response> {
-  if (env.APP_ENV !== "test") return notFound();
   if (request.method !== "POST") return methodNotAllowed("POST");
+  if (env.APP_ENV === "production") return handleProductionMetricsWebhook(request, env, deps);
+  if (env.APP_ENV !== "test") return notFound();
   if (!testApiSecret(env) || !deps.store) return jsonResponse({ ok: false, code: "webhook_unavailable" }, 503);
   const rawBody = await readLimitedBody(request, MAX_WEBHOOK_BODY);
   if (!rawBody) return jsonResponse({ ok: false, code: "invalid_webhook" }, 413);
@@ -400,5 +507,110 @@ export async function handlePaystackWebhook(request: Request, env: CloudflareWor
       : jsonResponse({ ok: true, duplicate: stored === "already_paid" });
   } catch {
     return jsonResponse({ ok: false, code: "order_store_unavailable" }, 503);
+  }
+}
+
+function nestedString(value: unknown, key: string): string | null {
+  return isRecord(value) && typeof value[key] === "string" && value[key] ? value[key] as string : null;
+}
+
+function nestedAmount(value: unknown): number | null {
+  if (!isRecord(value)) return null;
+  const amount = typeof value.amount === "number" ? value.amount : Number(value.amount);
+  return Number.isSafeInteger(amount) && amount >= 100 ? amount : null;
+}
+
+async function verifyLiveMetricTransaction(reference: string, env: CloudflareWorkerEnv, deps: PaystackRouteDeps): Promise<VerifiedTransaction | null> {
+  const secret = webhookApiSecret(env);
+  if (!secret) return null;
+  let response: Response;
+  try {
+    response = await fetcherFrom(deps)(`${PAYSTACK_API}/transaction/verify/${encodeURIComponent(reference)}`, {
+      method: "GET",
+      headers: { Authorization: `Bearer ${secret}`, Accept: "application/json" },
+      ...(timeoutSignal() ? { signal: timeoutSignal() } : {}),
+    });
+  } catch {
+    return null;
+  }
+  if (!response.ok) return null;
+  const payload = await parseResponseJson(response);
+  const data = payload && isRecord(payload.data) ? payload.data : null;
+  const amount = data ? nestedAmount(data) : null;
+  if (payload?.status !== true || !data || data.reference !== reference || data.domain !== "live" || data.status !== "success" || data.currency !== "ZAR" || amount === null) return null;
+  return {
+    reference,
+    status: "success",
+    amount,
+    currency: "ZAR",
+    domain: "live",
+    paidAt: typeof data.paid_at === "string" ? data.paid_at : null,
+  };
+}
+
+async function handleProductionMetricsWebhook(request: Request, env: CloudflareWorkerEnv, deps: PaystackRouteDeps): Promise<Response> {
+  if (!webhookApiSecret(env) || !deps.metrics) return jsonResponse({ ok: false, code: "webhook_unavailable" }, 503);
+  const rawBody = await readLimitedBody(request, MAX_WEBHOOK_BODY);
+  if (!rawBody) return jsonResponse({ ok: false, code: "invalid_webhook" }, 413);
+  if (!await verifyPaystackWebhookSignature(rawBody, request.headers, env, (deps.now ?? Date.now)())) return jsonResponse({ ok: false, code: "invalid_signature" }, 401);
+
+  let event: unknown;
+  try { event = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(rawBody)); }
+  catch { return jsonResponse({ ok: false, code: "invalid_webhook" }, 400); }
+  if (!isRecord(event) || typeof event.event !== "string" || !isRecord(event.data)) return jsonResponse({ ok: false, code: "invalid_webhook" }, 400);
+  const occurredAt = new Date((deps.now ?? Date.now)()).toISOString();
+
+  if (event.event === "subscription.create") {
+    const subscriptionCode = nestedString(event.data, "subscription_code");
+    if (!subscriptionCode) return jsonResponse({ ok: true, ignored: true });
+    const plan = isRecord(event.data.plan) ? event.data.plan : null;
+    const planCode = nestedString(plan, "plan_code") ?? nestedString(event.data, "plan_code");
+    const amountSubunit = nestedAmount(event.data) ?? nestedAmount(plan);
+    if (amountSubunit === null) return jsonResponse({ ok: true, ignored: true });
+    try {
+      const stored = await deps.metrics.recordSubscriptionSignup({ subscriptionCode, planCode, amountSubunit, currency: "ZAR", occurredAt });
+      return jsonResponse({ ok: true, duplicate: stored === "duplicate" });
+    } catch {
+      return jsonResponse({ ok: false, code: "metrics_store_unavailable" }, 503);
+    }
+  }
+
+  if (event.event !== "charge.success") return jsonResponse({ ok: true, ignored: true });
+  const reference = nestedString(event.data, "reference");
+  if (!reference) return jsonResponse({ ok: true, ignored: true });
+  const transaction = await verifyLiveMetricTransaction(reference, env, deps);
+  if (!transaction) return jsonResponse({ ok: false, code: "verification_temporarily_unavailable" }, 503);
+  const plan = isRecord(event.data.plan) ? event.data.plan : null;
+  const planCode = nestedString(plan, "plan_code") ?? nestedString(event.data, "plan_code");
+  const metadata = isRecord(event.data.metadata) ? event.data.metadata : null;
+  const customer = isRecord(event.data.customer) ? event.data.customer : null;
+  const productId = nestedString(metadata, "product_id") || "";
+  const product = LIVE_CATALOGUE[productId];
+  try {
+    const stored = await deps.metrics.recordRevenue({ reference, planCode, amountSubunit: transaction.amount, currency: "ZAR", occurredAt: transaction.paidAt || occurredAt });
+    if (deps.crm && product) {
+      const name = nestedString(metadata, "customer_name") || [nestedString(customer, "first_name"), nestedString(customer, "last_name")].filter(Boolean).join(" ");
+      const whatsapp = nestedString(metadata, "customer_whatsapp") || nestedString(customer, "phone") || "";
+      const email = nestedString(customer, "email") || "";
+      if (!name || !whatsapp || !validEmail(email)) throw new Error("verified_payment_customer_details_missing");
+      await deps.crm({ name, whatsapp, email, reference, amountSubunit: transaction.amount, currency: "ZAR", paidAt: transaction.paidAt || occurredAt, productId, product, planCode });
+    }
+    console.log(JSON.stringify({ event: "paystack_revenue_recorded", entry_point: "paystack_webhook", reference, duplicate: stored === "duplicate", amount_subunit: transaction.amount, plan_code: planCode }));
+    return jsonResponse({ ok: true, duplicate: stored === "duplicate" });
+  } catch {
+    return jsonResponse({ ok: false, code: "metrics_store_unavailable" }, 503);
+  }
+}
+
+export async function handlePaystackMetrics(request: Request, env: CloudflareWorkerEnv, deps: PaystackRouteDeps = {}): Promise<Response> {
+  if (env.APP_ENV !== "production") return notFound();
+  if (request.method !== "GET") return methodNotAllowed("GET");
+  const configured = env.PAYSTACK_METRICS_TOKEN || "";
+  const authorization = request.headers.get("authorization") || "";
+  if (!configured || authorization !== `Bearer ${configured}` || !deps.metrics) return jsonResponse({ ok: false, code: "unauthorized" }, 401);
+  try {
+    return jsonResponse({ ok: true, ...(await deps.metrics.summarize()) });
+  } catch {
+    return jsonResponse({ ok: false, code: "metrics_store_unavailable" }, 503);
   }
 }

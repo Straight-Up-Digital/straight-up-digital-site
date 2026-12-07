@@ -3,10 +3,9 @@ import BaseLayout from "../layouts/BaseLayout.astro";
 import CtaBand from "../components/CtaBand.astro";
 import { hostingPlans, monthlyRetainers, websiteBuildPackages } from "../data/pricing";
 import { websiteBuildHostingBundles, websiteHostingBundles } from "../data/bundles";
-import { site } from "../data/site";
 
 const description =
-  "Fixed-price websites from R1,500, business email and free website audits for small businesses across South Africa. Straight talk, clear scope, no surprises.";
+  "Fixed-price websites, business email, free audits and ongoing digital support for small businesses across South Africa.";
 const keywords =
   "small business website South Africa, affordable website design, free website audit, business email .co.za, website packages";
 const zar = (amount: number) => `R${amount.toLocaleString("en-ZA")}`;
@@ -143,10 +142,10 @@ const conceptCards = [
     <div class="container home-hero__grid">
       <div class="home-hero__copy">
         <p class="home-hero__eyebrow">Websites and free audits for small businesses</p>
-        <h1 id="home-title"><span>Intelligence.</span><span>Visibility.</span><em>Growth.</em></h1>
-        <p class="home-hero__sub">A website that works as hard as you do.</p>
+        <h1 id="home-title"><span>Websites, email</span><span>and digital help</span><em>for small business.</em></h1>
+        <p class="home-hero__sub">Clear online basics, without the agency runaround.</p>
         <p class="home-hero__lede">
-          We build simple, fairly priced websites and help small businesses across South Africa sort out their Google listing, email and online basics. Start with a free audit.
+          We build fixed-price websites, set up business email and help with the online details that make it easier for customers to find and contact you. Start with a free audit or compare the packages.
         </p>
         <div class="home-hero__actions">
           <a class="btn btn--primary" href="/digital-audit#request">Request your free business audit <span aria-hidden="true">→</span></a>
@@ -163,7 +162,7 @@ const conceptCards = [
         <div class="hero-laptop" aria-hidden="true">
           <div class="hero-laptop__screen">
             <div class="hero-laptop__brand"><img src="/brand/symbol.svg" width="34" height="34" alt="" /><span>Straight Up Digital</span></div>
-            <div class="hero-laptop__screen-copy"><strong>Intelligence.</strong><span>Visibility.</span><em>Growth.</em></div>
+            <div class="hero-laptop__screen-copy"><strong>Websites.</strong><span>Email.</span><em>Clarity.</em></div>
             <div class="hero-laptop__screen-line"><i></i><i></i><i></i></div>
           </div>
           <div class="hero-laptop__base"></div>
@@ -194,7 +193,7 @@ const conceptCards = [
           </a>
         ))}
       </div>
-      <p class="home-products__disclaimer">“Buy now” only sends us an enquiry. You won't be charged, and we don't take payment on this site yet.</p>
+      <p class="home-products__disclaimer">Fixed-price packages and approved recurring plans can be paid securely online. Custom work is still scoped and quoted first.</p>
     </div>
   </section>
 
