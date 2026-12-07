@@ -25,6 +25,7 @@ export interface StoredReport { report: CustomerReport; expiresAt: string }
 export interface D1StatementBinding {
   bind(...values: Array<string | number | null>): D1StatementBinding;
   first<T extends Record<string, unknown>>(): Promise<T | null>;
+  all<T extends Record<string, unknown>>(): Promise<{ results: T[] }>;
   run(): Promise<{ success: boolean; meta?: { changes?: number } }>;
 }
 export interface D1DatabaseBinding {
@@ -58,6 +59,7 @@ export interface CloudflareWorkerEnv extends PiiCryptoEnv {
   PAYSTACK_SECRET_KEY?: string;
   PAYSTACK_WEBHOOK_SECRET?: string;
   PAYSTACK_WEBHOOK_PREVIOUS_SECRET?: string;
+  PAYSTACK_METRICS_TOKEN?: string;
   CRM_ENQUIRY_SYNC_TOKEN?: string;
   AUDIT_REPORTS_ENABLED?: string;
   AUDIT_REPORT_PUBLISH_TOKEN?: string;

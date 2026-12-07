@@ -377,25 +377,55 @@ test("D1 payment store is idempotent, atomically marks test orders paid, and rej
 });
 
 
-test("all Paystack routes reject production and a live key cannot be used in the test Worker", async () => {
+test("production routes require valid Live details and a live key cannot be used in the test Worker", async () => {
   const syntheticLiveKey = ["sk", "live", "synthetic0123456789abcdef"].join("_");
   const productionEnv = { APP_ENV: "production", PAYSTACK_SECRET_KEY: syntheticLiveKey };
   const init = await handlePaystackInitialize(jsonRequest("https://site.example/api/paystack/initialize", { email: "buyer@example.co.za", product_id: "website-one-page-starter" }), productionEnv, { store: new MemoryPaymentStore() });
   const callback = await handlePaystackCallback(new Request(`https://site.example/api/paystack/callback?reference=${reference}`), productionEnv, { store: new MemoryPaymentStore() });
   const hookBody = successEventBody();
   const webhook = await handlePaystackWebhook(webhookRequest(hookBody, legacySignature(hookBody, productionEnv.PAYSTACK_SECRET_KEY)), productionEnv, { store: new MemoryPaymentStore() });
-  assert.equal(init.status, 404);
-  assert.equal(callback.status, 404);
-  assert.equal(webhook.status, 404);
+  assert.equal(init.status, 422);
+  assert.equal(callback.status, 503);
+  assert.equal(webhook.status, 503);
 
   const assets = { fetch: async () => new Response("asset") };
   for (const path of ["initialize", "callback", "webhook"]) {
     const route = path === "callback" ? "GET" : "POST";
     const request = new Request(`https://site.example/api/paystack/${path}`, { method: route, ...(route === "POST" ? { headers: { "Content-Type": "application/json" }, body: "{}" } : {}) });
     const response = await handleWorkerRequest(request, { ...productionEnv, ASSETS: assets });
-    assert.equal(response.status, 404);
+    assert.equal(response.status, path === "initialize" ? 422 : path === "callback" ? 400 : 503);
   }
 
   const liveKeyInTest = await handlePaystackInitialize(jsonRequest("https://test.example/api/paystack/initialize", { email: "buyer@example.co.za", product_id: "website-one-page-starter" }), { APP_ENV: "test", PAYSTACK_SECRET_KEY: productionEnv.PAYSTACK_SECRET_KEY }, { store: new MemoryPaymentStore() });
   assert.equal(liveKeyInTest.status, 503);
+});
+
+
+class MemoryMetricsStore {
+  charges = new Map();
+  async recordRevenue(event) { if (this.charges.has(event.reference)) return "duplicate"; this.charges.set(event.reference, event); return "recorded"; }
+  async recordSubscriptionSignup() { return "recorded"; }
+  async summarize() { return { totals: { revenue_subunit: 0, successful_charges: 0, subscription_signups: 0 }, by_plan: [] }; }
+}
+
+test("production webhook records only a verified Live charge and sends customer data to CRM", async () => {
+  const reference = "sud-live-crm-001";
+  const liveKey = ["sk", "live", "synthetic0123456789abcdef"].join("_");
+  const env = { APP_ENV: "production", PAYSTACK_SECRET_KEY: liveKey };
+  const metrics = new MemoryMetricsStore();
+  const calls = [];
+  const body = JSON.stringify({ event: "charge.success", data: {
+    reference,
+    metadata: { product_id: "edit-quick-update", customer_name: "Ada Lovelace", customer_whatsapp: "+27 82 123 4567" },
+    customer: { email: "ada@example.co.za" },
+  } });
+  const response = await handlePaystackWebhook(webhookRequest(body, legacySignature(body, liveKey)), env, {
+    metrics,
+    crm: async (input) => { calls.push(input); return { contactId: "contact-1", duplicate: calls.length > 1 }; },
+    fetcher: async () => Response.json({ status: true, data: { reference, domain: "live", status: "success", amount: 15_000, currency: "ZAR", paid_at: new Date(now).toISOString() } }),
+  });
+  assert.equal(response.status, 200);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].productId, "edit-quick-update");
+  assert.equal(calls[0].whatsapp, "+27 82 123 4567");
 });

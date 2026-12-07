@@ -14,7 +14,7 @@ export const websiteOffer = {
   hostingMonthlyZar: 129,
   maximumPages: 1,
   guardrail:
-    "The One-Page Starter is R1,500 once-off for one mobile page, one call or WhatsApp button, a contact form and one round of changes. All six listed website packages have fixed prices for the stated scope. Standalone builds are paid 50% to start and 50% at launch, after you have seen a preview. Discounted annual bundles are paid in full once-off and include the build plus the first year of hosting; annual hosting renews after that included year. Standalone hosting is billed monthly or on an annual recurring plan. We confirm standalone plan timing in writing before you choose a payment method. Online checkout is not active.",
+    "The One-Page Starter is R1,500 once-off for one mobile page, one call or WhatsApp button, a contact form and one round of changes. All six listed website packages have fixed prices for the stated scope. Standalone builds are paid 50% to start and 50% at launch, after you have seen a preview. Discounted annual bundles are paid in full once-off and include the build plus the first year of hosting; annual hosting renews after that included year. Standalone hosting is billed monthly or on an annual recurring plan. Approved fixed-price products can be paid securely online; variable-scope work remains enquiry-only.",
 } as const;
 
 export const websiteBuildPaymentTerms = {
@@ -357,7 +357,7 @@ export const websiteBuildPackages: WebsiteBuildPackage[] = [
       "A basic cart",
       "Order by WhatsApp or email",
     ],
-    notIncluded: ["Online card checkout is not included yet. We'll only switch it on once it has been fully tested", "Platform or transaction fees"],
+    notIncluded: ["Integrated online card checkout as a website feature", "Platform or transaction fees"],
     recommendedHostingPlanSlug: "team-unlimited",
   },
 ];

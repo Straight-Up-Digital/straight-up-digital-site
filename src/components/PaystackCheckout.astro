@@ -1,0 +1,75 @@
+---
+interface Props {
+  productId: string;
+  label: string;
+  recurring?: boolean;
+}
+const { productId, label, recurring = false } = Astro.props;
+---
+
+<div class="paystack-checkout" data-product-id={productId}>
+  <button class="btn btn--primary btn--on-ivory" type="button" data-paystack-open>
+    Pay securely {recurring ? "online" : "now"}
+  </button>
+  <dialog class="paystack-dialog" data-paystack-dialog aria-labelledby={`paystack-title-${productId}`}>
+    <form method="dialog" class="paystack-dialog__card" data-paystack-form>
+      <button class="paystack-dialog__close" type="submit" aria-label="Close payment form">×</button>
+      <p class="kicker">Secure Paystack checkout</p>
+      <h2 id={`paystack-title-${productId}`}>Pay for {label}</h2>
+      <p class="paystack-dialog__hint">Enter your details. Paystack will handle the payment securely{recurring ? " and set up the recurring plan" : ""}.</p>
+      <label>Name<input name="name" autocomplete="name" required maxlength="240" /></label>
+      <label>WhatsApp number<input name="whatsapp" type="tel" autocomplete="tel" required maxlength="40" placeholder="+27 82 123 4567" /></label>
+      <label>Email<input name="email" type="email" autocomplete="email" required maxlength="254" /></label>
+      <p class="paystack-dialog__error" data-paystack-error role="alert" hidden></p>
+      <button class="btn btn--primary" type="submit" data-paystack-submit>Continue to Paystack</button>
+    </form>
+  </dialog>
+</div>
+
+<script>
+  const forms = document.querySelectorAll<HTMLFormElement>("[data-paystack-form]");
+  forms.forEach((form) => {
+    const wrapper = form.closest<HTMLElement>("[data-product-id]");
+    const dialog = form.closest<HTMLDialogElement>("dialog");
+    const error = form.querySelector<HTMLElement>("[data-paystack-error]");
+    const submit = form.querySelector<HTMLButtonElement>("[data-paystack-submit]");
+    wrapper?.querySelector("[data-paystack-open]")?.addEventListener("click", () => dialog?.showModal());
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (!dialog || !wrapper || !submit || !error) return;
+      error.hidden = true;
+      submit.disabled = true;
+      submit.textContent = "Connecting to Paystack…";
+      const values = new FormData(form);
+      try {
+        const response = await fetch("/api/paystack/initialize", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Accept: "application/json" },
+          body: JSON.stringify({
+            name: values.get("name"), whatsapp: values.get("whatsapp"), email: values.get("email"),
+            product_id: wrapper.dataset.productId,
+          }),
+        });
+        const result = await response.json() as { ok?: unknown; authorization_url?: unknown };
+        if (!response.ok || !result.ok || typeof result.authorization_url !== "string") throw new Error("Checkout is temporarily unavailable. Please try again.");
+        window.location.assign(result.authorization_url);
+      } catch (caught) {
+        error.textContent = caught instanceof Error ? caught.message : "Checkout is temporarily unavailable. Please try again.";
+        error.hidden = false;
+        submit.disabled = false;
+        submit.textContent = "Continue to Paystack";
+      }
+    });
+  });
+</script>
+
+<style>
+  .paystack-dialog { border: 0; border-radius: 18px; padding: 0; max-width: 520px; width: calc(100% - 32px); background: transparent; color: #f2f4ef; }
+  .paystack-dialog::backdrop { background: rgb(0 0 0 / 72%); }
+  .paystack-dialog__card { position: relative; display: grid; gap: 14px; padding: 28px; border: 1px solid rgb(168 255 101 / 35%); border-radius: 18px; background: #101512; box-shadow: 0 24px 70px rgb(0 0 0 / 45%); }
+  .paystack-dialog__card label { display: grid; gap: 6px; font-weight: 700; }
+  .paystack-dialog__card input { min-height: 44px; border: 1px solid #657068; border-radius: 8px; padding: 0 12px; background: #f7f8f5; color: #101512; font: inherit; }
+  .paystack-dialog__close { position: absolute; top: 10px; right: 14px; border: 0; background: transparent; color: #f2f4ef; font-size: 28px; cursor: pointer; }
+  .paystack-dialog__hint { color: #cbd4ce; }
+  .paystack-dialog__error { color: #ffb4ab; }
+</style>
