@@ -4,12 +4,14 @@ import CtaBand from "../components/CtaBand.astro";
 import { steps } from "../data/steps";
 
 const description =
-  "The six-step Straight Up Digital process: tell us about the business, we assess the presence, identify strengths and gaps, deliver a clear report, help implement the fixes and support the growth that follows.";
+  "See how our free website audit works, from your request to a plain-English report and fixes. Online only, serving small businesses across South Africa.";
+const keywords =
+  "how a website audit works, free website audit, digital presence review, website audit South Africa";
 ---
 
 <BaseLayout
-  title="How it works"
-  description={description}
+  title="How Our Free Website Audit Works | Straight Up Digital"
+  description={description} keywords={keywords}
   canonicalPath="/how-it-works"
 >
   <section class="page-hero">
@@ -27,9 +29,7 @@ const description =
          </div>
       </div>
       <p class="page-hero__lede">
-        Six steps, each with a clear job for you and a clear job for us. No
-        retainer you did not ask for, and no work that starts before the scope is
-        agreed.
+        Six steps. You know what you need to do and what we'll do. No retainer you didn't ask for, and no work starts until we've agreed the scope.
       </p>
     </div>
   </section>
@@ -44,9 +44,7 @@ const description =
           </h2>
         </div>
         <p class="lede">
-          The first two steps are mostly ours. The third and fourth give you
-          something concrete to decide on. The last two only happen if they earn
-          their place.
+          We do most of the work in the first two steps. Steps three and four give you something solid to decide on. The last two only happen if you want them.
         </p>
       </div>
 
@@ -85,9 +83,7 @@ const description =
           </h2>
         </div>
         <p class="lede">
-          Less than you would expect. The audit works from public information, so
-          there is no long questionnaire and no access to your accounts for the
-          first pass.
+          Less than you'd think. The audit uses public information, so there's no long questionnaire and we don't need access to your accounts.
         </p>
       </div>
 
@@ -95,31 +91,25 @@ const description =
         <article class="factor">
           <h3>The website address</h3>
           <p>
-            A domain is enough. If there is no website yet, say so — that becomes
-            part of the finding rather than a reason to wait.
+            Just the address is enough. No website yet? Tell us. That's useful to know, not a reason to wait.
           </p>
         </article>
         <article class="factor">
           <h3>The business name and location</h3>
           <p>
-            The name as customers see it, and the town or area the business
-            actually serves. This is what we use to match listings and profiles.
+            The name your customers know you by, and the town or area you serve. We use this to match your listings and profiles.
           </p>
         </article>
         <article class="factor">
           <h3>What is not working</h3>
           <p>
-            A sentence is enough. Few enquiries, wrong enquiries, an outdated
-            site, no-shows from Maps — the symptom usually points to the category
-            worth reading first.
+            One sentence is plenty. Not enough enquiries, the wrong kind of enquiries, an old-looking site, people finding you on Maps but never turning up. The symptom usually tells us where to look first.
           </p>
         </article>
         <article class="factor">
           <h3>Access, only when needed</h3>
           <p>
-            For implementation work we may need access to a website, hosting or a
-            business profile. We ask for the narrowest access that does the job,
-            and never before the scope is agreed.
+            If we do the fixes, we may need access to your website, hosting or business profile. We only ask for what the job needs, and never before we've agreed the scope.
           </p>
         </article>
       </div>
@@ -132,45 +122,40 @@ const description =
         <div>
           <p class="kicker"><span>03</span> The honest part</p>
           <h2 class="h2" id="limits-title" style="margin-top: 14px; max-width: 16ch;">
-            What this process cannot do.
+            What we can't do.
           </h2>
         </div>
         <p class="lede">
-          It cannot see your bank account, your analytics or your competitors'
-          private data. It cannot promise a position in search results. It can
-          show what is publicly visible and what to do about it.
+          We can't see your bank account, your analytics or your competitors' private data, and we can't promise you a spot in Google. What we can do is show you what's publicly visible and what to do about it.
         </p>
       </div>
 
       <div class="limits">
         <ul>
           <li>
-            It does not measure traffic, search volume, revenue or conversions.
+            It doesn't measure traffic, search volume, revenue or sign-ups.
           </li>
           <li>
-            It does not guarantee rankings, enquiries or sales. Search results
-            change for reasons outside anyone's control.
+            It doesn't guarantee rankings, enquiries or sales. Search results change for reasons nobody controls.
           </li>
           <li>
-            It reflects public information at the time of the audit. A profile
-            can change the day after the report is written.
+            It reflects what was public on the day we checked. A profile can change the day after.
           </li>
           <li>
-            It is not a substitute for legal, financial or accounting advice.
+            It isn't legal, financial or accounting advice.
           </li>
         </ul>
       </div>
 
       <p class="body" style="margin-top: 28px;">
-        Sending an enquiry is free. Any paid work is confirmed in writing before
-        it starts, with the scope, the cost and the timing in one place.
+        Sending an enquiry is free. Any paid work is confirmed in writing first, with the scope, cost and timing in one place.
       </p>
     </div>
   </section>
 
   <CtaBand
-    title="Ready to see what is actually there?"
-    body="Send the website address and a sentence about what is not working. We will take it from there."
+    title="Ready to see what's really there?"
+    body="Send your website address and a line about what isn't working. We'll take it from there."
     secondaryLabel="What the audit checks"
     secondaryHref="/digital-audit#what-we-check"
   />

@@ -2,19 +2,11 @@
 /**
  * Enquiry form, used on the Digital audit and Contact pages.
  *
- * Delivery modes (build-time env):
- *  - PUBLIC_FORM_MODE=netlify (default): Netlify Forms receives the submission.
- *    Works without any third-party account, stores submissions in the Netlify
- *    dashboard and can email the owner from there.
- *  - PUBLIC_FORM_MODE=email: the Cloudflare Worker validates the submission at
- *    /api/enquiries and sends it through the configured email adapter. Turnstile
- *    is used when a site key is present.
- *
- * Both paths keep the same payload shape so the private CRM can be connected
- * later without changing the form.
+ * The Cloudflare Worker validates every submission at /api/enquiries, sends it
+ * through the configured email adapter and keeps it for the private CRM.
+ * Turnstile is used when PUBLIC_TURNSTILE_SITE_KEY is set.
  */
-import { serviceOptions } from "../data/services";
-import { hostingPlans, monthlyRetainers, onceOffEdits } from "../data/pricing";
+import { enquiryPlanRequests, enquiryServiceOptions } from "../../shared/enquiry-service-options.mts";
 
 interface Props {
   variant: "audit" | "contact";
@@ -28,58 +20,12 @@ const { variant, heading, intro, submitLabel, id = "request" } = Astro.props;
 const isAudit = variant === "audit";
 const formName = isAudit ? "audit-request" : "contact-enquiry";
 
-const formMode =
-  import.meta.env.PUBLIC_FORM_MODE === "email" ? "email" : "netlify";
+const formMode = "email";
 const turnstileKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY ?? "";
-const action =
-  formMode === "email" ? "/api/enquiries" : "/thank-you";
+const action = "/api/enquiries";
 
-const formatZar = (amount: number): string =>
-  `R${amount.toLocaleString("en-US")}`;
-const hostingPlanOptions = hostingPlans.map(
-  (plan) => `${plan.name} hosting — ${formatZar(plan.priceMonthlyZar)}/month`,
-);
-const retainerPlanOptions = monthlyRetainers.map(
-  (plan) =>
-    `Level ${plan.level}: ${plan.name} — ${formatZar(plan.priceZarPerMonth)}/month, including ${plan.includedHosting}`,
-);
-const onceOffEditOptions = onceOffEdits.map(
-  (edit) => `${edit.title} — ${formatZar(edit.priceZar)} once-off`,
-);
-const domainRequestOption = "Additional domain registration or renewal request";
-const options = [
-  ...serviceOptions,
-  "Free six-category digital presence audit",
-  "Audit Fix Package — R40 per verified missing point",
-  "5-Page Small Business Website — R1,500 once-off",
-  ...hostingPlanOptions,
-  ...retainerPlanOptions,
-  ...onceOffEditOptions,
-  "Email migration — R450 once-off",
-  "Extra 10 GB storage — R60/month",
-  domainRequestOption,
-  "Not sure yet",
-  "Something else",
-];
-const planRequests: Record<string, string> = {
-  ...Object.fromEntries(hostingPlans.map((plan) => [
-    plan.slug,
-    `${plan.name} hosting — ${formatZar(plan.priceMonthlyZar)}/month`,
-  ])),
-  ...Object.fromEntries(monthlyRetainers.map((plan) => [
-    `retainer-level-${plan.level}`,
-    `Level ${plan.level}: ${plan.name} — ${formatZar(plan.priceZarPerMonth)}/month, including ${plan.includedHosting}`,
-  ])),
-  ...Object.fromEntries(onceOffEdits.map((edit) => [
-    edit.slug,
-    `${edit.title} — ${formatZar(edit.priceZar)} once-off`,
-  ])),
-  "website-build": "5-Page Small Business Website — R1,500 once-off, plus a hosting plan from R129/month",
-  "audit-fix": "Audit Fix Package — R40 per verified missing point, quoted after the free audit",
-  "email-migration": "Email migration — R450 once-off",
-  "extra-storage": "Extra 10 GB storage — R60/month",
-  domain: "Additional domain registration or renewal request",
-};
+const options = enquiryServiceOptions;
+const planRequests = enquiryPlanRequests;
 const consentVersion = "privacy-1.0-2026-11-15";
 ---
 
@@ -95,8 +41,6 @@ const consentVersion = "privacy-1.0-2026-11-15";
     name={formName}
     method="POST"
     action={action}
-    data-netlify={formMode === "netlify" ? "true" : undefined}
-    netlify-honeypot={formMode === "netlify" ? "company_website_confirm" : undefined}
     data-enquiry-form
     data-form-name={formName}
     data-form-type={variant}
@@ -116,7 +60,10 @@ const consentVersion = "privacy-1.0-2026-11-15";
         name="company_website_confirm"
         type="text"
         tabindex="-1"
-        autocomplete="off"
+        autocomplete="new-password"
+        data-lpignore="true"
+        data-1p-ignore="true"
+        data-bwignore="true"
       />
     </div>
 
@@ -308,8 +255,8 @@ const consentVersion = "privacy-1.0-2026-11-15";
     <h2>{isAudit ? "Request received." : "Message received."}</h2>
     <p>
       {isAudit
-        ? "Thank you. Your audit request is in, and a person will read it — not a bot."
-        : "Thank you. Your message is in, and a person will read it — not a bot."}
+        ? "Thank you. Your audit request is in, and a person will read it - not a bot."
+        : "Thank you. Your message is in, and a person will read it - not a bot."}
     </p>
     <p>What happens next:</p>
     <ol>
@@ -347,7 +294,7 @@ const consentVersion = "privacy-1.0-2026-11-15";
   const alertText = root?.querySelector<HTMLElement>("[data-form-alert-text]");
   const success = root?.querySelector<HTMLElement>("[data-form-success]");
   const submitButton = form?.querySelector<HTMLButtonElement>("[data-submit]");
-  const mode = (root?.dataset.formMode ?? "netlify") as "netlify" | "email";
+  const mode = (root?.dataset.formMode ?? "email") as "email";
   const isAuditForm = form?.dataset.formType === "audit";
 
   const messages: Record<FieldName, string> = {
@@ -369,7 +316,7 @@ const consentVersion = "privacy-1.0-2026-11-15";
   if (source && !source.value) source.value = window.location.pathname;
 
   const field = (name: FieldName) =>
-    form?.querySelector<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(
+    form?.querySelector<HTMLElement>(
       `[name="${name}"]`,
     ) ?? null;
 
@@ -381,7 +328,9 @@ const consentVersion = "privacy-1.0-2026-11-15";
   const requestedPlan = planSlug ? planRequests[planSlug] : undefined;
   const billingCycle = searchParams.get("billing");
   const billingNote = billingCycle === "annual"
-    ? "annual prepayment (two months free)"
+    ? planSlug?.startsWith("bundle-")
+      ? "annual hosting renewal after the first year included in the bundle"
+      : "annual recurring hosting (Plan start and first collection date to be confirmed in writing)"
     : billingCycle === "once-off"
       ? "once-off project pricing"
       : billingCycle === "monthly"
@@ -392,7 +341,7 @@ const consentVersion = "privacy-1.0-2026-11-15";
     serviceSelect.value = requestedPlan;
     const messageInput = field("message") as HTMLTextAreaElement | null;
     if (messageInput && !messageInput.value) {
-      messageInput.value = `I would like to request ${requestedPlan}${billingNote ? ` with ${billingNote}` : ""}. Please confirm availability, inclusions, the total price and secure online payment steps before I commit.`;
+      messageInput.value = `I would like to discuss ${requestedPlan}${billingNote ? ` with ${billingNote}` : ""}. Please confirm availability, inclusions, the total price and accepted payment method before I commit.`;
     }
   }
 
@@ -484,12 +433,11 @@ const consentVersion = "privacy-1.0-2026-11-15";
     if (alertBox) alertBox.hidden = true;
   };
 
-  form?.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(
-    "input, select, textarea",
-  ).forEach((input) => {
+  form?.querySelectorAll("input, select, textarea").forEach((input) => {
     input.addEventListener("input", () => {
       if (input.getAttribute("aria-invalid") === "true") {
-        setError(input.name as FieldName, null);
+        const name = input.getAttribute("name");
+        if (name && name in messages) setError(name as FieldName, null);
       }
     });
   });
@@ -564,9 +512,10 @@ const consentVersion = "privacy-1.0-2026-11-15";
       }
 
       if (!response.ok) {
-        const detail = await response.json().catch(() => null);
+        const detail: unknown = await response.json().catch(() => null);
         const message =
-          detail && typeof detail.message === "string"
+          typeof detail === "object" && detail !== null &&
+          "message" in detail && typeof detail.message === "string"
             ? detail.message
             : "Something went wrong on our side. Nothing was sent. Please try again, or use the contact details on the Contact page if it keeps happening.";
         throw new Error(message);

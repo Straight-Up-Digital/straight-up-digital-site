@@ -4,54 +4,56 @@ import CtaBand from "../components/CtaBand.astro";
 import { ownerSupplied } from "../data/site";
 
 const description =
-  "Straight Up Digital gives small and growing businesses a clear, evidence-based read of their digital presence, then helps fix what matters. Practical digital intelligence, without the theatre.";
+  "Straight Up Digital is a founder-led web and digital service for South African small businesses, run online by St. John Ritchie. Plain advice, clear prices.";
+const keywords =
+  "about Straight Up Digital, St. John Ritchie, small business web design South Africa";
 
 const principles = [
   {
     number: "01",
-    title: "Evidence before opinion",
-    body: "A hunch is a starting point, not a finding. Every category is scored from public evidence, and anything that cannot be verified is named as such.",
+    title: "Facts before opinions",
+    body: "A hunch is a place to start, not a finding. We score every area from what's publicly visible, and we say when we couldn't confirm something.",
   },
   {
     number: "02",
     title: "Plain language",
-    body: "If a sentence needs a glossary, it is not finished. Reports are written for the person who runs the business, not for another agency.",
+    body: "If a sentence needs a dictionary, we haven't finished it. Reports are written for the person who runs the business, not for another agency.",
   },
   {
     number: "03",
     title: "Show the limits",
-    body: "Coverage, confidence and what the audit cannot measure belong in the report, not in a footnote. The limits are part of the product.",
+    body: "What we checked, how sure we are and what we can't measure all belong in the report, not in small print.",
   },
   {
     number: "04",
     title: "Priority beats volume",
-    body: "A short list that gets done is worth more than a long list that does not. Recommendations are ordered by what is likely to matter most.",
+    body: "A short list you actually finish beats a long one you don't. We put the fixes most likely to matter at the top.",
   },
 ];
 
 const working = [
   {
     title: "One point of contact",
-    body: "You deal with the person doing the work, not an account manager relaying messages. Questions get answered by someone who has read the file.",
+    body: "You deal with the person doing the work, not an account manager passing on messages. Whoever answers your question has read your file.",
   },
   {
     title: "Scope in writing",
-    body: "What is included, what is not, what it costs and when it lands — in one place, before the work starts. If the scope changes, the change is agreed first.",
+    body: "What's included, what isn't, what it costs and when it's ready, all in one place before we start. If the scope changes, we agree it first.",
   },
   {
-    title: "Leave you more capable",
-    body: "The work should make the business easier to run, not more dependent on us. Where it makes sense, we explain what was done so your team can keep it up.",
+    title: "Leave you in control",
+    body: "The work should make your business easier to run, not leave you relying on us. Where it makes sense, we explain what we did so your team can keep it going.",
   },
 ];
 ---
 
-<BaseLayout title="About" description={description} canonicalPath="/about">
+<BaseLayout title="About Straight Up Digital: Founder-Led Web Help" description={description} keywords={keywords} canonicalPath="/about">
   <section class="page-hero">
     <div class="container page-hero__inner">
       <div>
         <p class="kicker">About</p>
         <h1 class="page-hero__title">
-          Practical digital intelligence, without the theatre.
+          Straight talk about your website and your online presence.
         </h1>
         <div class="page-hero__actions">
           <a class="btn btn--primary" href="/digital-audit#request">
@@ -61,9 +63,7 @@ const working = [
         </div>
       </div>
       <p class="page-hero__lede">
-        Straight Up Digital helps small and growing businesses understand what
-        their online presence is really saying, then fix the parts that are
-        costing them work.
+        We help small businesses see how they look online, then fix the parts that are costing them customers.
       </p>
     </div>
   </section>
@@ -74,40 +74,29 @@ const working = [
         <div>
           <p class="kicker"><span>01</span> Why an audit first</p>
           <h2 class="h2" id="why-title" style="margin-top: 14px; max-width: 14ch;">
-            Stop guessing. Start with what is there.
+            Start with what's actually there.
           </h2>
         </div>
         <p class="lede">
-          Most small businesses are sold tactics before anyone looks at the
-          evidence. A new website, a content calendar, an ad budget: each can be
-          right, but not before the gaps are known.
+          Most small businesses get sold a fix before anyone checks what's wrong. A new website, a content plan, an ad budget. Any of them can be the right move, but not until you know where the gaps are.
         </p>
       </div>
 
       <div class="service-detail__grid">
         <div class="prose" style="color: var(--silver);">
           <p>
-            A customer deciding whether to call you sees a handful of public
-            signals: a website, a Google listing, a social profile, a few reviews,
-            a contact page that may or may not work. They form an opinion in
-            seconds. The audit looks at the same signals, in the same order, and
-            writes down what it finds.
+            When someone decides whether to call you, they look at a few things: your website, your Google listing, a social page, some reviews, maybe a contact page that may or may not work. They make up their mind in seconds. The audit looks at the same things, in the same order, and writes down what it finds.
           </p>
           <p>
-            That is why the audit comes first. It is the cheapest way to replace
-            “I think the website is the problem” with a specific, ordered list.
+            That's why we start with the audit. It's the cheapest way to swap “I think the website is the problem” for a clear list of what to fix.
           </p>
         </div>
         <div class="prose" style="color: var(--silver);">
           <p>
-            The order matters. A business with a broken contact page does not need
-            more content. A business with no Google listing does not need a
-            redesign first. A business with strong pages and a weak profile needs
-            a different plan again.
+            The order matters. If your contact page is broken, more content won't help. If you have no Google listing, a redesign can wait. And if your pages are strong but your profile is weak, that's a different plan again.
           </p>
           <p>
-            The report is designed to make that distinction clear, without a
-            fifty-slide deck or a score that cannot be explained.
+            The report keeps that simple. No fifty-slide deck, no score nobody can explain.
           </p>
         </div>
       </div>
@@ -120,12 +109,11 @@ const working = [
         <div>
           <p class="kicker"><span>02</span> Principles</p>
           <h2 class="h2" id="principles-title" style="margin-top: 14px;">
-            Four rules we can be held to.
+            Four rules we stick to.
           </h2>
         </div>
         <p class="lede">
-          These are not values on a wall. They are the reasons the report looks
-          the way it does.
+          Not slogans for a wall. These are the reasons the report looks the way it does.
         </p>
       </div>
 
@@ -155,7 +143,7 @@ const working = [
         <div>
           <p class="kicker"><span>03</span> How we work</p>
           <h2 class="h2" id="work-title" style="margin-top: 14px; max-width: 12ch;">
-            Few promises. Kept ones.
+            Few promises, and we keep them.
           </h2>
         </div>
       </div>
@@ -170,11 +158,9 @@ const working = [
           ))
         }
         <article class="factor">
-          <h3>No invented proof</h3>
+          <h3>No made-up proof</h3>
           <p>
-            No testimonials, client logos or case studies appear on this site until
-            real ones exist with permission. An empty space is more honest than a
-            borrowed quote.
+            You won't find fake testimonials, client logos or case studies here. When we have real ones, and permission to share them, they'll go up. An empty space is more honest than a borrowed quote.
           </p>
         </article>
       </div>
@@ -187,12 +173,11 @@ const working = [
         <div>
           <p class="kicker"><span>04</span> Who is behind it</p>
           <h2 class="h2" id="founder-title" style="margin-top: 14px;">
-            Commercial experience, applied to digital growth.
+            Real sales experience, now helping small businesses online.
           </h2>
         </div>
         <p class="body">
-          Straight Up Digital was founded by St. John Ritchie, a South African
-          business development and sales professional.
+          Straight Up Digital was started by St. John Ritchie, a South African sales and business development professional.
         </p>
       </div>
 
@@ -213,7 +198,7 @@ const working = [
           )}
         </div>
         <div class="founder-panel__content">
-          <p class="caption">Founder · Port Alfred, Eastern Cape</p>
+          <p class="caption">South African founder · Online-first</p>
           <h3>{ownerSupplied.founderName}</h3>
           <div class="founder-panel__bio">
             {ownerSupplied.founderBio.map((paragraph) => <p>{paragraph}</p>)}
@@ -225,7 +210,7 @@ const working = [
   </section>
 
   <CtaBand
-    title="See the evidence for yourself."
-    body="Request an audit and get a report that shows its work: category scores, coverage, confidence and a short list of what to do next."
+    title="See it for yourself."
+    body="Ask for an audit and you'll get a report that shows its working: what we checked, what we found and a short list of what to do next."
   />
 </BaseLayout>
