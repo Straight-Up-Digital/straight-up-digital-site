@@ -233,7 +233,7 @@
               <div><span class="muted">Source</span><br>${esc(c.source || '')}</div>
               <div><span class="muted">Added</span><br>${esc(fmtDate(c.created_at))}</div>
             </div></section>
-          <section class="card" id="composer"><h3>Message</h3>
+          <section class="card" id="composer" data-contact-id="${esc(c.id)}"><h3>Message</h3>
             ${dnc(c) ? '<p class="error">This lead is marked do not contact. Messages are switched off.</p>' : ''}
             <div class="grid">
               <label>Template<select data-tpl>${tplOpts || '<option value="">No templates yet</option>'}</select></label>
