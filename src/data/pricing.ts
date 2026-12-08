@@ -378,8 +378,8 @@ export const hostingAddOns: {
   note?: string;
 }[] = [
   { name: "Email migration", price: "R450", billing: "once-off", productId: "addon-email-migration", amountZar: 450, recurring: false, checkoutReady: true },
-  { name: "Extra 10 GB storage", price: "R60", billing: "per month", productId: "addon-extra-storage-monthly", amountZar: 60, recurring: true, checkoutReady: false },
-  { name: "Additional domain", price: "R149", billing: "per year", productId: "addon-extra-domain-annual", amountZar: 149, recurring: true, checkoutReady: false, note: "Other extensions are quoted." },
+  { name: "Extra 10 GB storage", price: "R60", billing: "per month", productId: "addon-extra-storage-monthly", amountZar: 60, recurring: true, checkoutReady: true },
+  { name: "Additional domain", price: "R149", billing: "per year", productId: "addon-extra-domain-annual", amountZar: 149, recurring: true, checkoutReady: true, note: "Other extensions are quoted." },
 ];
 
 export const onceOffEdits: { slug: string; title: string; priceZar: number }[] = [
