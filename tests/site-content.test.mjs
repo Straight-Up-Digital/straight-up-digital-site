@@ -290,7 +290,7 @@ test("public audit copy describes reviewed reports without promising the disable
   assert.doesNotMatch(`${faqs}\n${digitalAudit}`, /private online report|report page|link expires after 30 days/);
   assert.match(faqs, /We work online and serve businesses across South Africa/);
   assert.match(faqs, /How do I request a hosting plan/);
-  assert.match(digitalAudit, /Then we send you a report/);
+  assert.match(digitalAudit, /send you a plain-English report/);
   assert.match(digitalAudit, /Ask a question or arrange a discussion with us/);
 });
 
