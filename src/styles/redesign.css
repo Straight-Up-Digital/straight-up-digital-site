@@ -801,3 +801,25 @@ body:not(.has-scrolled) .floating-actions { visibility:hidden; pointer-events:no
     text-shadow: none;
   }
 }
+
+/* Layout polish, December 2026: calmer section rhythm, a headline that wraps cleanly, no overlap on phones. */
+@media (min-width: 961px) {
+  :root { --section: clamp(56px, 6vw, 92px); --section-tight: clamp(40px, 4.4vw, 64px); }
+  .home-hero__grid { padding-block: clamp(56px, 6vw, 88px) clamp(48px, 5vw, 72px); align-items: center; }
+  .home-hero h1 { max-width: none; font-size: clamp(2.7rem, 4.3vw, 4.6rem); line-height: 1; letter-spacing: -.05em; }
+  .home-hero__sub { max-width: 30ch; }
+  .home-section-head { align-items: start; margin-bottom: clamp(28px, 3vw, 40px); }
+  .home-section-head > p { max-width: 46ch; justify-self: end; padding-top: 6px; }
+  .section-head { align-items: start; }
+  .section-head .lede { max-width: 48ch; }
+  .page-hero__lede { align-self: center; }
+}
+@media (max-width: 960px) {
+  .hero-laptop { display: none; }
+  .home-hero__grid { min-height: 0; }
+}
+@media (max-width: 520px) {
+  .home-solution-grid { grid-template-columns: minmax(0, 1fr); }
+  .home-solution-tile, .home-solution-tile:last-child { grid-column: auto; min-height: 210px; }
+  .home-hero h1 { font-size: clamp(2.35rem, 10.5vw, 3.2rem); }
+}
