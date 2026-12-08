@@ -90,8 +90,8 @@ const livePlanCodes = {
  * checkoutReady to true for each in src/data/pricing.ts. Blank means not live.
  */
 const addOnPlanCodes: Record<string, string> = {
-  "addon-extra-storage-monthly": "",
-  "addon-extra-domain-annual": "",
+  "addon-extra-storage-monthly": "PLN_b7d1pqkggn0sp90",
+  "addon-extra-domain-annual": "PLN_gl5zas18zw4dl5o",
 };
 
 const addOnProducts: Record<string, LiveCheckoutProduct> = Object.fromEntries(
