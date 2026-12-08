@@ -114,7 +114,7 @@ export async function syncPaidCustomerToCrm(env: CloudflareWorkerEnv, input: Pai
   if (input.product.kind === "recurring" && input.planCode) {
     const recurringId = `paystack-recurring-${input.planCode}-${contactId}`;
     statements.push(db.prepare(`INSERT OR IGNORE INTO crm_recurring_items (tenant_id,id,contact_id,item_type,description,amount_cents,frequency,next_due_on,last_paid_on,active,created_at,updated_at)
-      VALUES(?,?,?,?,?,?,?,?,?,1,?,?)`).bind(TENANT, recurringId, contactId, input.productId.startsWith("retainer-") ? "retainer" : "hosting", "", input.amountSubunit, input.product.frequency || "monthly", nextDueDate(input.paidAt, input.product.frequency || "monthly"), input.paidAt, now, now));
+      VALUES(?,?,?,?,?,?,?,?,?,1,?,?)`).bind(TENANT, recurringId, contactId, input.productId.startsWith("retainer-") ? "retainer" : input.productId.startsWith("addon-") ? "other" : "hosting", "", input.amountSubunit, input.product.frequency || "monthly", nextDueDate(input.paidAt, input.product.frequency || "monthly"), input.paidAt, now, now));
     const recurringCipher = await encryptPii(env, { tenantId: TENANT, entityType: "recurring_item", entityId: recurringId }, JSON.stringify({ description: input.product.label }));
     statements.push(vaultStatement(db, "recurring_item", recurringId, recurringCipher, encryptedPiiKeyId(recurringCipher), now));
   }
