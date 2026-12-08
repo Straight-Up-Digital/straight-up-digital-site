@@ -358,7 +358,12 @@ const exampleFixPrice =
             <article class="edit-rate">
               <h4>{item.name}</h4>
               <p>{item.price}<span> · {item.billing}</span></p>
-              <a class="link-arrow" href={`/contact?plan=${item.name === "Email migration" ? "email-migration" : item.name === "Extra 10 GB storage" ? "extra-storage" : "domain"}#enquiry`}>Add this to your plan</a>
+              {item.note && <p class="edit-rate__note">{item.note}</p>}
+              {item.checkoutReady ? (
+                <PaystackCheckout productId={item.productId} label={item.name} recurring={item.recurring} />
+              ) : (
+                <a class="btn btn--primary btn--on-ivory" href={`/contact?plan=${item.productId}#enquiry`}>Add this to your plan</a>
+              )}
             </article>
           ))}
         </div>

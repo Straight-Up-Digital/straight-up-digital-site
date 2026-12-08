@@ -362,10 +362,24 @@ export const websiteBuildPackages: WebsiteBuildPackage[] = [
   },
 ];
 
-export const hostingAddOns: { name: string; price: string; billing: string }[] = [
-  { name: "Email migration", price: "R450", billing: "once-off" },
-  { name: "Extra 10 GB storage", price: "R60", billing: "per month" },
-  { name: "Additional domain extensions", price: "From R149", billing: "per year" },
+/**
+ * Add-ons bought online by existing hosting customers.
+ * `checkoutReady` must match cloudflare/paystack.ts: recurring add-ons turn on
+ * only once their Paystack plan code is filled in there (a test enforces this).
+ */
+export const hostingAddOns: {
+  name: string;
+  price: string;
+  billing: string;
+  productId: string;
+  amountZar: number;
+  recurring: boolean;
+  checkoutReady: boolean;
+  note?: string;
+}[] = [
+  { name: "Email migration", price: "R450", billing: "once-off", productId: "addon-email-migration", amountZar: 450, recurring: false, checkoutReady: true },
+  { name: "Extra 10 GB storage", price: "R60", billing: "per month", productId: "addon-extra-storage-monthly", amountZar: 60, recurring: true, checkoutReady: false },
+  { name: "Additional domain", price: "R149", billing: "per year", productId: "addon-extra-domain-annual", amountZar: 149, recurring: true, checkoutReady: false, note: "Other extensions are quoted." },
 ];
 
 export const onceOffEdits: { slug: string; title: string; priceZar: number }[] = [

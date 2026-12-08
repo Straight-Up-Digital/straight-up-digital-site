@@ -1,5 +1,5 @@
 import { websiteBuildHostingBundles, websiteHostingBundles } from "../src/data/bundles.ts";
-import { hostingPlans, monthlyRetainers, onceOffEdits, websiteBuildPackages } from "../src/data/pricing.ts";
+import { hostingAddOns, hostingPlans, monthlyRetainers, onceOffEdits, websiteBuildPackages } from "../src/data/pricing.ts";
 import { htmlResponse, jsonResponse, validEmail } from "./http.ts";
 import type { PaystackMetricsStore } from "./paystack-metrics-store.ts";
 import type { CloudflareWorkerEnv } from "./types.ts";
@@ -84,6 +84,27 @@ const livePlanCodes = {
   "retainer-full-digital-desk-monthly": "PLN_w34mjgr1ec11r61",
 } as const;
 
+/**
+ * Paystack plan codes for the recurring add-ons. Create the two plans in the
+ * Paystack dashboard (R60 monthly, R149 yearly), paste the codes here and set
+ * checkoutReady to true for each in src/data/pricing.ts. Blank means not live.
+ */
+const addOnPlanCodes: Record<string, string> = {
+  "addon-extra-storage-monthly": "",
+  "addon-extra-domain-annual": "",
+};
+
+const addOnProducts: Record<string, LiveCheckoutProduct> = Object.fromEntries(
+  hostingAddOns.flatMap((addOn): [string, LiveCheckoutProduct][] => {
+    if (!addOn.recurring) {
+      return [[addOn.productId, { label: addOn.name, amountSubunit: addOn.amountZar * 100, kind: "once_off", purchaseType: "once_off" }]];
+    }
+    const planCode = addOnPlanCodes[addOn.productId];
+    if (!planCode) return [];
+    return [[addOn.productId, { label: `${addOn.name} ${addOn.billing}`, amountSubunit: addOn.amountZar * 100, kind: "recurring", purchaseType: "recurring", planCode, frequency: addOn.productId.endsWith("annual") ? "annual" : "monthly" }]];
+  }),
+);
+
 const recurringProducts: Record<string, LiveCheckoutProduct> = {
   ...Object.fromEntries(hostingPlans.flatMap((plan) => [
     [`hosting-${plan.slug}-monthly`, { label: `${plan.name} monthly hosting`, amountSubunit: plan.priceMonthlyZar * 100, kind: "recurring", purchaseType: "recurring", planCode: livePlanCodes[`hosting-${plan.slug}-monthly` as keyof typeof livePlanCodes], frequency: "monthly" }],
@@ -108,6 +129,7 @@ export const LIVE_CATALOGUE: Record<string, LiveCheckoutProduct> = {
   ...Object.fromEntries(onceOffEdits.map((edit) => [`edit-${edit.slug}`, {
     label: edit.title, amountSubunit: edit.priceZar * 100, kind: "once_off", purchaseType: "once_off",
   }])),
+  ...addOnProducts,
   ...recurringProducts,
 };
 

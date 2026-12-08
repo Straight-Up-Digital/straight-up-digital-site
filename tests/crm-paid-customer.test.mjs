@@ -50,3 +50,21 @@ test("an existing lead keeps its original source and is only moved forward", asy
   assert.ok(!/source\s*=/u.test(update.sql), "must not overwrite the lead source, it decides commission");
   assert.ok(/CASE WHEN pipeline_stage='live'/u.test(update.sql));
 });
+
+test("an add-on bought by an existing hosting customer reuses the contact and never changes the source", async () => {
+  const db = fakeDb("existing-contact");
+  const r = await syncPaidCustomerToCrm(env(db), input("addon-email-migration", { amountSubunit: 45000 }));
+  assert.equal(r.duplicate, true);
+  assert.ok(!db.batches[0].some((s) => /INSERT INTO crm_contacts/u.test(s.sql)), "no second contact");
+  const update = db.batches[0].find((s) => /UPDATE crm_contacts/u.test(s.sql));
+  assert.ok(!/source\s*=/u.test(update.sql));
+});
+
+test("a recurring add-on is stored as item type other, which the recurring table allows", async () => {
+  const product = { label: "Extra 10 GB storage per month", amountSubunit: 6000, kind: "recurring", purchaseType: "recurring", planCode: "PLN_test", frequency: "monthly" };
+  const db = fakeDb(null);
+  await syncPaidCustomerToCrm(env(db), input("addon-extra-storage-monthly", { amountSubunit: 6000, product, planCode: "PLN_test" }));
+  const item = db.batches[0].find((s) => /INTO crm_recurring_items/u.test(s.sql));
+  assert.ok(item, "recurring item written");
+  assert.ok(item.values.includes("other"));
+});
