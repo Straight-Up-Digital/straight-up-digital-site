@@ -1,12 +1,9 @@
 /**
- * The service catalog. Change `status` to move a service between Available,
- * On request and Planned. That single field drives every label on the site.
- *
- * The status field drives every public label. Services marked on request are
- * manually scoped and confirmed before the owner accepts an order.
+ * The service catalog. `status` drives the label on each card:
+ * free (no cost), online (fixed price, pay online) or quote (scoped and quoted).
  */
 
-export type ServiceStatus = "available" | "on-request" | "planned";
+export type ServiceStatus = "free" | "online" | "quote";
 
 export interface Service {
   slug: string;
@@ -29,7 +26,7 @@ export interface WebsiteBuildOption {
   scope: string[];
 }
 
-/** Complex build categories are request-only until each project is scoped and quoted. */
+/** Complex build categories are scoped and quoted for each project. */
 export const websiteBuildOptions: WebsiteBuildOption[] = [
   {
     title: "Online shops",
@@ -107,25 +104,16 @@ export const serviceStatusMeta: Record<
   ServiceStatus,
   { label: string; description: string }
 > = {
-  available: {
-    label: "Available",
-    description: "Offered now and scoped in a written proposal.",
-  },
-  "on-request": {
-    label: "On request",
-    description: "Scoped and quoted for each project.",
-  },
-  planned: {
-    label: "Planned",
-    description: "In development. Not offered yet.",
-  },
+  free: { label: "Free", description: "No cost, no obligation." },
+  online: { label: "Pay online", description: "Fixed price. Pay securely online." },
+  quote: { label: "Custom quote", description: "Priced for your business." },
 };
 
 export const services: Service[] = [
   {
     slug: "digital-presence-audits",
     title: "Digital presence audits",
-    status: "available",
+    status: "free",
     summary:
       "A free audit covering six areas, checked by a person, with a plain list of what to fix first.",
     forWho:
@@ -142,9 +130,9 @@ export const services: Service[] = [
   {
     slug: "website-design-and-development",
     title: "Website design and development",
-    status: "on-request",
+    status: "online",
     summary:
-      "Confirmed once-off packages: One-Page Starter R1,500; Five-Page Business R3,500; Restaurant & Café R3,950; Guest House & Stay R4,500; Bookings & Appointments R5,500; and Small Online Shop R7,500. Standalone builds are paid 50% to start and 50% at launch, after a preview. Discounted annual bundles are paid in full upfront and include the build plus the first year of hosting; annual renewals begin after that year. Hosting is separate for standalone builds from R129/month.",
+      "Six fixed-price packages from R1,500. Pick one and pay online to get started.",
     forWho:
       "Businesses with an outdated site, a template that no longer fits, or no site at all.",
     value:
@@ -160,9 +148,9 @@ export const services: Service[] = [
   {
     slug: "managed-hosting-and-domains",
     title: "Hosting and domain registration",
-    status: "on-request",
+    status: "online",
     summary:
-      "Three email and hosting plans from R129 a month, each with a managed domain, clear mailbox limits and monthly or annual billing.",
+      "Three plans from R129 a month with a domain and mailboxes included. Pay online.",
     forWho:
       "Businesses that want website hosting and domain support from the same digital partner.",
     value:
@@ -171,17 +159,17 @@ export const services: Service[] = [
       "Starter Brand, Business Pro and Team Unlimited choices",
       "A .co.za domain included, with .com available on Team Unlimited",
       "Monthly recurring billing or an annual recurring Plan; annual pricing includes the equivalent of two months free",
-      "A secure checkout for approved fixed-price plans, followed by availability and start-date confirmation",
+      "Secure online checkout, then we confirm your start date",
     ],
     note:
-      "Choose a plan and continue to the secure checkout. We confirm availability and the start date before provisioning the service.",
+      "Choose a plan and pay securely online. We confirm your start date by email.",
   },
   {
     slug: "website-improvements-and-on-page-seo",
     title: "Website improvements and on-page SEO",
-    status: "on-request",
+    status: "quote",
     summary:
-      "Fixes for the pages you already have: layout, wording, page titles and descriptions, internal links and speed.",
+      "Fixes for the pages you already have, so they bring in more enquiries.",
     forWho:
       "Businesses with a site that gets visitors but few enquiries, or pages that never show up in search.",
     value:
@@ -196,9 +184,9 @@ export const services: Service[] = [
   {
     slug: "google-business-profile-support",
     title: "Google Business Profile support",
-    status: "on-request",
+    status: "quote",
     summary:
-      "Set up, tidy and look after the Google listing customers see before they ever reach your website.",
+      "Get your Google listing right, so customers find the correct details first time.",
     forWho:
       "Local businesses that are hard to find in Maps, or whose listing has the wrong hours, categories or contact details.",
     value:
@@ -213,9 +201,9 @@ export const services: Service[] = [
   {
     slug: "content-and-social-media-support",
     title: "Content and social media support",
-    status: "on-request",
+    status: "quote",
     summary:
-      "Plain-English content that answers your customers' questions, plus a social media routine you can actually keep up.",
+      "Plain-English content and a social routine you can keep up.",
     forWho:
       "Businesses that post occasionally, repeat themselves, or have a website that does not answer basic questions.",
     value:
@@ -230,9 +218,9 @@ export const services: Service[] = [
   {
     slug: "online-reputation-and-review-checks",
     title: "Online reputation and review checks",
-    status: "planned",
+    status: "free",
     summary:
-      "A look at the reviews and listings customers check before they contact you, and practical ways to improve them.",
+      "See what reviews and listings say about you. Included in your free audit.",
     forWho:
       "Businesses that are unsure what reviews, directories and public profiles say about them.",
     value:
@@ -243,7 +231,7 @@ export const services: Service[] = [
       "A review request process",
       "Guidance on handling criticism",
     ],
-    note: "In development. Not offered yet - the audit already reports what public review signals it can verify.",
+    note: "The free audit already reports the public review signals we can verify.",
   },
 ];
 
