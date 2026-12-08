@@ -104,7 +104,7 @@ const solutionTiles = [
     image: "/images/art-directed/clinic-practice.webp",
     alt: "A calm independent healthcare practice room with consultation seating and examination equipment.",
     detail: "What you offer and how to book or get in touch, scoped to suit your practice.",
-    price: "Scoped and quoted on request",
+    price: "Custom quote",
     href: "/services/website-design-and-development#specialist-builds-title",
   },
 ];
@@ -114,25 +114,25 @@ const conceptCards = [
     title: "Guest-stay information",
     category: "Accommodation concept",
     image: "/images/art-directed/guest-house.webp",
-    alt: "An art-directed guest-room visual for an illustrative accommodation website concept.",
+    alt: "An art-directed guest-room visual for an example accommodation website concept.",
   },
   {
     title: "Menu and enquiries",
     category: "Restaurant concept",
     image: "/images/art-directed/restaurant.webp",
-    alt: "An art-directed restaurant-dining visual for an illustrative website concept.",
+    alt: "An art-directed restaurant-dining visual for an example website concept.",
   },
   {
     title: "Product catalogue",
     category: "Online-shop concept",
     image: "/images/art-directed/online-shop.webp",
-    alt: "A homeware catalogue shown on a tablet for an illustrative online-shop concept.",
+    alt: "A homeware catalogue shown on a tablet for an example online-shop concept.",
   },
   {
     title: "Practice information",
     category: "Professional-services concept",
     image: "/images/art-directed/clinic-practice.webp",
-    alt: "A calm consultation room for an illustrative professional-practice website concept.",
+    alt: "A calm consultation room for an example professional-practice website concept.",
   },
 ];
 ---
@@ -167,7 +167,6 @@ const conceptCards = [
           </div>
           <div class="hero-laptop__base"></div>
         </div>
-        <figcaption class="home-hero__art-note">Original illustrative brand artwork</figcaption>
       </figure>
     </div>
   </section>
@@ -236,12 +235,12 @@ const conceptCards = [
   <section class="section home-auditor-section" aria-labelledby="business-auditor-title">
     <div class="container">
       <div class="home-auditor-band">
-        <div class="home-auditor-preview" aria-label="Illustrative report layout only; not a live audit or customer result">
+        <div class="home-auditor-preview" aria-label="Example report layout">
           <div class="home-auditor-preview__top">
             <span class="home-auditor-preview__brand"><img src="/brand/symbol.svg" width="24" height="24" alt="" /> Business Auditor</span>
-            <span class="home-auditor-preview__badge">Illustrative only</span>
+            <span class="home-auditor-preview__badge">Example</span>
           </div>
-          <div class="home-auditor-preview__heading"><span>EXAMPLE REPORT LAYOUT</span><strong>Digital presence review</strong><small>No live business data shown</small></div>
+          <div class="home-auditor-preview__heading"><span>EXAMPLE REPORT LAYOUT</span><strong>Digital presence review</strong><small>Sample layout</small></div>
           <div class="home-auditor-preview__rows" aria-hidden="true">
             <div><span>Website information</span><i>Evidence section</i></div>
             <div><span>Business details</span><i>Evidence section</i></div>
@@ -266,7 +265,7 @@ const conceptCards = [
           <li><span aria-hidden="true">◎</span><span><strong>Talk it through with a person</strong><small>We can walk you through the report.</small></span></li>
         </ul>
       </div>
-      <p class="home-auditor-disclaimer">The report graphic above is illustrative only. It contains no live customer data, scores or audit findings.</p>
+      <p class="home-auditor-disclaimer">Example layout. Your report shows your own results.</p>
     </div>
   </section>
 
@@ -290,20 +289,20 @@ const conceptCards = [
     <div class="container">
       <div class="home-section-head">
         <div>
-          <p class="kicker"><span>04</span> Illustrative directions</p>
+          <p class="kicker"><span>04</span> Example directions</p>
           <h2 id="concepts-title">What your website could look like.</h2>
         </div>
-        <p>These are example layouts, not real client projects. The images are for illustration only.</p>
+        <p>Example layouts to show what is possible. Yours is built around your business.</p>
       </div>
       <div class="home-concept-grid">
         {conceptCards.map((card) => (
           <article class="home-concept-card">
             <div class="home-concept-card__preview">
-              <div class="home-concept-card__browser" aria-hidden="true"><i></i><i></i><i></i><span>Illustrative concept</span></div>
+              <div class="home-concept-card__browser" aria-hidden="true"><i></i><i></i><i></i><span>Example layout</span></div>
               <img src={card.image} width="1080" height="720" alt={card.alt} loading="lazy" decoding="async" />
-              <span class="home-concept-card__label">Demonstration</span>
+              <span class="home-concept-card__label">Example</span>
             </div>
-            <div class="home-concept-card__copy"><span>{card.category}</span><h3>{card.title}</h3><p>Example layout only. Not a real client project.</p></div>
+            <div class="home-concept-card__copy"><span>{card.category}</span><h3>{card.title}</h3><p>Example layout.</p></div>
           </article>
         ))}
       </div>
