@@ -16,8 +16,11 @@
 /fonts/*
   Cache-Control: public, max-age=31536000, immutable
 
-# Weekly cache for brand images.
+# Weekly cache for brand and service images.
 /brand/*
+  Cache-Control: public, max-age=604800
+
+/images/*
   Cache-Control: public, max-age=604800
 
 # The /*.png policy applies to root-level PNG files. List current root assets

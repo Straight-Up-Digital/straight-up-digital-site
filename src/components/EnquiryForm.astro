@@ -310,7 +310,15 @@ const consentVersion = "privacy-1.0-2026-11-15";
   };
 
   const started = form?.querySelector<HTMLInputElement>("[data-started-at]");
-  if (started) started.value = String(Date.now());
+  if (started) {
+    started.value = String(Date.now());
+    form?.addEventListener("focusin", () => {
+      if (started && !started.dataset.touched) {
+        started.value = String(Date.now());
+        started.dataset.touched = "1";
+      }
+    }, { once: true });
+  }
 
   const source = form?.querySelector<HTMLInputElement>("[data-source]");
   if (source && !source.value) source.value = window.location.pathname;
