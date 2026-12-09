@@ -1,0 +1,117 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import CtaBand from "../components/CtaBand.astro";
+import FaqList from "../components/FaqList.astro";
+import PaystackCheckout from "../components/PaystackCheckout.astro";
+import { buildWhatsAppUrl } from "../data/site";
+
+const description = 'Fixed-price R7,500 once-off small online shop build in South Africa. Up to 20 products, basic cart and orders via WhatsApp or email.';
+const keywords = 'small online shop South Africa, ecommerce website South Africa R7500, WhatsApp orders website, small business store';
+
+const nicheFaqs = [
+  { question: 'How do orders work in the R7,500 Small Online Shop package?', answer: 'The fixed package includes up to 20 products and a basic cart with orders sent by WhatsApp or email. Integrated online card checkout or custom third-party integrations are outside this fixed scope and quoted separately.' },
+  { question: 'Are third-party platform or transaction fees included?', answer: 'No. Any third-party platform, shipping or payment gateway fees are separate and disclosed in writing before you commit.' },
+  { question: 'Can we start with a free audit first?', answer: 'Yes. Request a free digital audit to see how your current site or listings perform before deciding on a build.' },
+  { question: 'Do you serve stores across South Africa?', answer: 'Yes—we work online with small retailers across South Africa, including Port Alfred and the Eastern Cape.' }
+];
+
+const faqJsonLd = {
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  mainEntity: nicheFaqs.map((faq) => ({
+    "@type": "Question",
+    name: faq.question,
+    acceptedAnswer: { "@type": "Answer", text: faq.answer },
+  })),
+};
+
+const serviceJsonLd = {
+  "@context": "https://schema.org",
+  "@type": "Service",
+  name: 'Small Online Shop Website in South Africa — R7,500 Once-Off',
+  serviceType: "Website design and development",
+  description,
+  provider: { "@type": "Organization", name: "Straight Up Digital", url: "https://straightupdigital.co.za/" },
+  areaServed: { "@type": "Country", name: "South Africa" },
+};
+---
+
+<BaseLayout
+  title='Small Online Shop Website in South Africa — R7,500 Once-Off | Straight Up Digital'
+  description={description}
+  keywords={keywords}
+  canonicalPath='/small-business-ecommerce-south-africa'
+  jsonLd={[serviceJsonLd, faqJsonLd]}
+>
+  <section class="page-hero">
+    <div class="container page-hero__inner">
+      <div>
+        <p class="kicker"><a href="/services/website-design-and-development">Website Design</a> / Small Online Shop · R7,500 Once-Off</p>
+        <h1 class="page-hero__title">Small Online Shop Website in South Africa — R7,500 Once-Off</h1>
+        <div class="page-hero__actions">
+          <a class="btn btn--primary" href="/contact?plan=website-online-shop#enquiry">Request a written quote</a>
+          <a class="btn btn--secondary" href={buildWhatsAppUrl("my business")} target="_blank" rel="noopener noreferrer" data-track-event="whatsapp_click">Chat on WhatsApp ↗</a>
+        </div>
+      </div>
+      <p class="page-hero__lede">Showcase up to 20 products with a clean catalogue and basic cart so customers can submit orders smoothly via WhatsApp or email without heavy platform bloat.</p>
+    </div>
+  </section>
+
+  <section class="section" aria-labelledby="niche-preview-title">
+    <div class="container">
+      <div class="section-head">
+        <div>
+          <p class="kicker">Concept Build &amp; Scope</p>
+          <h2 class="h2" id="niche-preview-title" style="margin-top: 14px;">Built for clear mobile action and transparent scope.</h2>
+        </div>
+        <p class="lede">Standalone builds are paid 50% to start and 50% at launch after preview. Scope, price and timing are confirmed in writing before work starts.</p>
+      </div>
+
+      <div class="service-detail__grid">
+        <figure class="home-concept-card">
+          <div class="home-concept-card__preview">
+            <div class="home-concept-card__browser" aria-hidden="true"><i></i><i></i><i></i><span>Concept Build · Small Online Shop</span></div>
+            <img src='/images/art-directed/online-shop.webp' width="1080" height="720" alt='A tablet displaying a minimalist product catalogue beside retail items in an online shop concept build.' loading="lazy" decoding="async" />
+            <span class="home-concept-card__label">Concept build</span>
+          </div>
+          <figcaption class="home-concept-card__copy"><span>Concept Build · Small Online Shop</span><p>Tailored to your business details and content when commissioned.</p></figcaption>
+        </figure>
+
+        <div class="detail-block">
+          <h3>What this niche build focuses on</h3>
+          <ul>
+            <li>Catalogue presentation for up to 20 products with a basic cart</li>
+            <li>Direct order submission via WhatsApp or email</li>
+            <li>Clear upfront scope with no hidden agency markups</li>
+            <li>50% to start and 50% at launch after preview</li>
+          </ul>
+          <div class="package-actions" style="margin-top: 24px;">
+            <PaystackCheckout productId='website-online-shop-deposit' label='Small Online Shop · R7,500 Once-Off' />
+            <a class="link-arrow" href="/services/website-design-and-development#website-packages">Compare all six website builds ↗</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" aria-labelledby="niche-faq-title">
+    <div class="container container--narrow">
+      <div class="section-head" style="grid-template-columns: 1fr;">
+        <div>
+          <p class="kicker">Common questions</p>
+          <h2 class="h2" id="niche-faq-title" style="margin-top: 14px;">Questions before you start.</h2>
+        </div>
+      </div>
+      <FaqList items={nicheFaqs} />
+    </div>
+  </section>
+
+  <CtaBand
+    title="Not sure which package fits? Start with a free audit."
+    body="Send your business details and we will give you a plain-English check first—with zero obligation and written scope before any paid work."
+    primaryLabel="Request your free business audit"
+    primaryHref="/digital-audit#request"
+    secondaryLabel="See all services"
+    secondaryHref="/services"
+  />
+</BaseLayout>

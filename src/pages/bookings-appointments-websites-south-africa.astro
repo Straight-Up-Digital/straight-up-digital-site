@@ -1,0 +1,117 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import CtaBand from "../components/CtaBand.astro";
+import FaqList from "../components/FaqList.astro";
+import PaystackCheckout from "../components/PaystackCheckout.astro";
+import { buildWhatsAppUrl } from "../data/site";
+
+const description = 'Fixed-price R5,500 once-off website build for appointment-based businesses in South Africa. Up to five pages plus one standard booking tool.';
+const keywords = 'bookings website South Africa, appointment booking website R5500, service business website South Africa';
+
+const nicheFaqs = [
+  { question: 'What is included in the R5,500 Bookings & Appointments package?', answer: 'Up to five pages, one standard booking tool and email confirmations. Booking-tool fees are paid by the client, and custom booking-system development is quoted separately.' },
+  { question: 'Which businesses use this package?', answer: 'Consultants, studios, wellness/service providers and local operators that need structured appointment requests without custom software development.' },
+  { question: 'What if I need a custom integration later?', answer: 'Custom features beyond the standard booking tool are scoped and quoted separately in writing before any build work begins.' },
+  { question: 'Can I get a free audit before committing?', answer: 'Yes—request a free digital audit and we will give you a plain-English review of your current online presence first.' }
+];
+
+const faqJsonLd = {
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  mainEntity: nicheFaqs.map((faq) => ({
+    "@type": "Question",
+    name: faq.question,
+    acceptedAnswer: { "@type": "Answer", text: faq.answer },
+  })),
+};
+
+const serviceJsonLd = {
+  "@context": "https://schema.org",
+  "@type": "Service",
+  name: 'Bookings & Appointments Website in South Africa — R5,500 Once-Off',
+  serviceType: "Website design and development",
+  description,
+  provider: { "@type": "Organization", name: "Straight Up Digital", url: "https://straightupdigital.co.za/" },
+  areaServed: { "@type": "Country", name: "South Africa" },
+};
+---
+
+<BaseLayout
+  title='Bookings & Appointments Website in South Africa — R5,500 Once-Off | Straight Up Digital'
+  description={description}
+  keywords={keywords}
+  canonicalPath='/bookings-appointments-websites-south-africa'
+  jsonLd={[serviceJsonLd, faqJsonLd]}
+>
+  <section class="page-hero">
+    <div class="container page-hero__inner">
+      <div>
+        <p class="kicker"><a href="/services/website-design-and-development">Website Design</a> / Bookings & Appointments · R5,500 Once-Off</p>
+        <h1 class="page-hero__title">Bookings & Appointments Website in South Africa — R5,500 Once-Off</h1>
+        <div class="page-hero__actions">
+          <a class="btn btn--primary" href="/contact?plan=website-booking-site#enquiry">Request a written quote</a>
+          <a class="btn btn--secondary" href={buildWhatsAppUrl("my business")} target="_blank" rel="noopener noreferrer" data-track-event="whatsapp_click">Chat on WhatsApp ↗</a>
+        </div>
+      </div>
+      <p class="page-hero__lede">Up to five pages paired with one standard booking tool and email confirmations so clients can request or schedule appointments clearly.</p>
+    </div>
+  </section>
+
+  <section class="section" aria-labelledby="niche-preview-title">
+    <div class="container">
+      <div class="section-head">
+        <div>
+          <p class="kicker">Concept Build &amp; Scope</p>
+          <h2 class="h2" id="niche-preview-title" style="margin-top: 14px;">Built for clear mobile action and transparent scope.</h2>
+        </div>
+        <p class="lede">Standalone builds are paid 50% to start and 50% at launch after preview. Scope, price and timing are confirmed in writing before work starts.</p>
+      </div>
+
+      <div class="service-detail__grid">
+        <figure class="home-concept-card">
+          <div class="home-concept-card__preview">
+            <div class="home-concept-card__browser" aria-hidden="true"><i></i><i></i><i></i><span>Concept Build · Bookings & Appointments</span></div>
+            <img src='/images/art-directed/clinic-practice.webp' width="1080" height="720" alt='A calm consultation room representing an appointment-based service website concept build.' loading="lazy" decoding="async" />
+            <span class="home-concept-card__label">Concept build</span>
+          </div>
+          <figcaption class="home-concept-card__copy"><span>Concept Build · Bookings & Appointments</span><p>Tailored to your business details and content when commissioned.</p></figcaption>
+        </figure>
+
+        <div class="detail-block">
+          <h3>What this niche build focuses on</h3>
+          <ul>
+            <li>Up to five clear pages explaining your services and how to book</li>
+            <li>One standard booking tool with email confirmations</li>
+            <li>Straightforward pricing with written scope before work starts</li>
+            <li>50% to start and 50% at launch after preview</li>
+          </ul>
+          <div class="package-actions" style="margin-top: 24px;">
+            <PaystackCheckout productId='website-booking-site-deposit' label='Bookings & Appointments · R5,500 Once-Off' />
+            <a class="link-arrow" href="/services/website-design-and-development#website-packages">Compare all six website builds ↗</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" aria-labelledby="niche-faq-title">
+    <div class="container container--narrow">
+      <div class="section-head" style="grid-template-columns: 1fr;">
+        <div>
+          <p class="kicker">Common questions</p>
+          <h2 class="h2" id="niche-faq-title" style="margin-top: 14px;">Questions before you start.</h2>
+        </div>
+      </div>
+      <FaqList items={nicheFaqs} />
+    </div>
+  </section>
+
+  <CtaBand
+    title="Not sure which package fits? Start with a free audit."
+    body="Send your business details and we will give you a plain-English check first—with zero obligation and written scope before any paid work."
+    primaryLabel="Request your free business audit"
+    primaryHref="/digital-audit#request"
+    secondaryLabel="See all services"
+    secondaryHref="/services"
+  />
+</BaseLayout>

@@ -22,9 +22,16 @@ export const contact = {
   email: "Hello@straightupdigital.co.za",
   phone: "062 065 3503",
   phoneInternational: "+27 62 065 3503",
+  whatsappDigits: "27620653503",
   /** Business hours, free text. */
   hours: "",
 } as const;
+
+export function buildWhatsAppUrl(businessName = "my business"): string {
+  const cleanName = businessName.trim() || "my business";
+  const text = `Hi St. John, I'd like a free digital audit for ${cleanName}`;
+  return `https://wa.me/${contact.whatsappDigits}?text=${encodeURIComponent(text)}`;
+}
 
 /** Social profiles are hidden until the owner supplies real links. */
 export const socialProfiles = {
@@ -46,8 +53,8 @@ export const ownerSupplied = {
     "His approach is simple: see what customers see online, show where you may be losing business, and put effort into the fixes that count.",
   ] as const,
   founderPhoto: "",
-  /** Approved service areas. Empty means no location claims are made. */
-  serviceAreas: [] as string[],
+  /** Approved service areas. */
+  serviceAreas: ["Port Alfred", "Sunshine Coast", "Eastern Cape", "South Africa"] as string[],
 } as const;
 
 /**

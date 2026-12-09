@@ -5,7 +5,7 @@ import FaqList from "../components/FaqList.astro";
 import ClientReportPreview from "../components/ClientReportPreview.astro";
 import { categories } from "../data/categories";
 import { auditFaqs } from "../data/faqs";
-import { contact, has } from "../data/site";
+import { buildWhatsAppUrl, contact, has } from "../data/site";
 
 const description =
   "Get a free website and Google Business Profile audit. A real person checks your site, listings, reviews and socials, then sends a plain-English report.";
@@ -245,6 +245,15 @@ const receive = [
   </section>
 
   <section class="section" id="request" aria-labelledby="request-title">
+    <div class="container">
+      <div class="info-panel" style="margin-bottom: 28px;">
+        <p class="kicker">Sample finding · Anonymized review</p>
+        <h2 class="h3" style="margin-top: 6px;">Example finding: Phone number wasn't clickable on mobile + Google Business hours were missing → Fixed in 48 hours.</h2>
+        <p style="margin-top: 8px; margin-bottom: 0;">
+          Mobile visitors had to copy and paste the number manually while the Google listing showed unconfirmed hours. Making the phone link tap-to-call and aligning hours removed friction immediately.
+        </p>
+      </div>
+    </div>
     <div class="container contact-layout">
       <EnquiryForm
         variant="audit"
@@ -268,6 +277,33 @@ const receive = [
             The website address and a sentence about what is not working. If you
             do not have a website, say so - that is part of the picture.
           </p>
+        </div>
+        <div class="info-panel">
+          <h3>Prefer WhatsApp?</h3>
+          <p style="margin-bottom: 12px;">Tap below to message St. John directly on WhatsApp.</p>
+          <p style="margin: 0;">
+            <a
+              class="btn btn--secondary"
+              href={buildWhatsAppUrl("my business")}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-audit-whatsapp
+              data-track-event="whatsapp_click"
+            >
+              Chat on WhatsApp
+            </a>
+          </p>
+          <script>
+            const waLink = document.querySelector<HTMLAnchorElement>("[data-audit-whatsapp]");
+            const bizInput = document.querySelector<HTMLInputElement>('[data-enquiry-form] [name="business_name"]');
+            const syncWa = () => {
+              if (!waLink) return;
+              const name = (bizInput?.value ?? "").trim() || "my business";
+              const msg = `Hi St. John, I'd like a free digital audit for ${name}`;
+              waLink.href = `https://wa.me/27620653503?text=${encodeURIComponent(msg)}`;
+            };
+            bizInput?.addEventListener("input", syncWa);
+          </script>
         </div>
         {has(contact.email) && (
           <div class="info-panel">
