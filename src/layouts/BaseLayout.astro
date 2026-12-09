@@ -124,6 +124,13 @@ const structuredData = [organization, ...jsonLd];
 
   <body class:list={[bodyClass, showStickyAudit && "has-sticky-audit"]}>
     <a class="skip-link" href="#main">Skip to content</a>
+    <script>
+      const skipLink = document.querySelector<HTMLAnchorElement>(".skip-link");
+      const mainEl = document.getElementById("main");
+      skipLink?.addEventListener("click", () => {
+        if (mainEl) requestAnimationFrame(() => mainEl.focus({ preventScroll: true }));
+      });
+    </script>
     <SiteHeader />
     <main id="main" tabindex="-1">
       <slot />

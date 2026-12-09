@@ -34,7 +34,14 @@ const { productId, label, recurring = false } = Astro.props;
     const dialog = form.closest<HTMLDialogElement>("dialog");
     const error = form.querySelector<HTMLElement>("[data-paystack-error]");
     const submit = form.querySelector<HTMLButtonElement>("[data-paystack-submit]");
-    wrapper?.querySelector("[data-paystack-open]")?.addEventListener("click", () => dialog?.showModal());
+    wrapper?.querySelector("[data-paystack-open]")?.addEventListener("click", () => {
+      if (error) error.hidden = true;
+      if (submit) {
+        submit.disabled = false;
+        submit.textContent = submit.dataset.defaultLabel ?? (submit.textContent || "Continue to Paystack");
+      }
+      dialog?.showModal();
+    });
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
       if (!dialog || !wrapper || !submit || !error) return;
