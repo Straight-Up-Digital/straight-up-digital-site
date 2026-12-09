@@ -41,10 +41,10 @@ test("public business identity is owner-supplied and service area is online-only
   assert.match(terms, /ownerSupplied\.legalEntity/);
   assert.match(footer, /ownerSupplied\.legalEntity/);
   assert.match(footer, /South African law, including POPIA/);
-  assert.match(footer, /Proudly South African\. Online-only, serving clients nationwide/);
+  assert.match(footer, /Proudly South African\. Online support for businesses in Port Alfred, the Sunshine Coast, the Eastern Cape and nationwide across South Africa/);
   assert.match(contactPage, /Online-only, serving clients nationwide/);
   assert.match(layout, /areaServed: \{ "@type": "Country", name: "South Africa" \}/);
-  assert.doesNotMatch(`${siteData}\n${privacy}\n${terms}\n${policies}\n${contactPage}\n${layout}\n${footer}\n${home}\n${faqs}\n${about}\n${pricingPage}\n${bundlesPage}\n${servicesIndexPage}\n${serviceDetailTemplate}\n${digitalAudit}`, /6 Jacks Close|Port Alfred|Eastern Cape|6170/);
+  assert.doesNotMatch(`${siteData}\n${privacy}\n${terms}\n${policies}\n${contactPage}\n${layout}\n${footer}\n${home}\n${faqs}\n${about}\n${pricingPage}\n${bundlesPage}\n${servicesIndexPage}\n${serviceDetailTemplate}\n${digitalAudit}`, /6 Jacks Close|6170/);
   assert.doesNotMatch(`${privacy}\n${terms}`, /Draft for review|Owner to confirm|placeholder-note|privacy-draft|terms-draft/);
 });
 
