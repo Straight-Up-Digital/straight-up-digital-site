@@ -368,7 +368,7 @@ const consentVersion = "privacy-1.0-2026-11-15";
     /^https?:\/\//i.test(value) ? value : `https://${value}`;
 
   const isEmail = (value: string) =>
-    /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(value.trim());
+    /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/i.test(value.trim());
 
   const isWebsite = (value: string) => {
     try {
@@ -486,30 +486,12 @@ const consentVersion = "privacy-1.0-2026-11-15";
     try {
       let response: Response;
 
-      if (mode === "email") {
-        response = await fetch("/api/enquiries", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-        });
-      } else {
-        const body = new URLSearchParams();
-        Object.entries(payload).forEach(([key, value]) => {
-          if (key === "consent_given") {
-            if (value) body.set(key, "yes");
-          } else if (key === "consent_timestamp") {
-            body.set(key, String(value));
-          } else if (typeof value === "string" && value.trim() !== "") {
-            body.set(key, value);
-          }
-        });
-        if (!body.has("form-name")) body.set("form-name", form.dataset.formName ?? "");
-        response = await fetch("/__forms.html", {
-          method: "POST",
-          headers: { "Content-Type": "application/x-www-form-urlencoded" },
-          body: body.toString(),
-        });
-      }
+      void mode;
+      response = await fetch("/api/enquiries", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
 
       if (!response.ok) {
         const detail: unknown = await response.json().catch(() => null);
