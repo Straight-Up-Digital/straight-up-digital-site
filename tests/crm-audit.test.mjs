@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { safeWebsiteUrl, analyzeHtml, fetchSite } from "../crm-worker/src/audit.ts";
+import { safeWebsiteUrl, analyzeHtml, fetchSite, auditApi } from "../crm-worker/src/audit.ts";
 
 test("unsafe addresses are refused", () => {
   for (const bad of ["http://localhost/", "http://127.0.0.1/", "https://192.168.1.1/", "http://[::1]/", "ftp://example.co.za", "https://user:pw@site.co.za/", "https://site.co.za:8080/", "https://intranet/", "https://printer.local/", "file:///etc/passwd", ""]) {
@@ -53,4 +53,30 @@ test("normal fetch reads html and probes robots and sitemap", async () => {
   assert.equal(r.robots, true);
   assert.equal(r.sitemap, false);
   assert.ok(r.html.includes("Plumber"));
+});
+
+function scopeDb(done = "[]") {
+  const state = { done, writes: [] };
+  return { state, prepare(sql) { let v = []; const st = {
+    bind(...a) { v = a; return st; },
+    async first() { if (/FROM crm_contacts c LEFT JOIN crm_pii_vault/u.test(sql)) return { ciphertext: "x" }; if (/SELECT scope_items_json/u.test(sql)) return { scope_items_json: state.done }; return null; },
+    async run() { if (/UPDATE crm_audits SET scope_items_json/u.test(sql)) { state.done = v[0]; state.writes.push(v); } return { success: true, meta: { changes: 1 } }; },
+  }; return st; } };
+}
+const scopeReq = (body) => new Request("https://crm.test/x", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+const scopePath = "/api/contacts/c1/audits/a1/scope";
+
+test("scope checklist ticks are saved per audit, can be undone, and bad input is refused", async () => {
+  const db = scopeDb();
+  const env = { CRM_DB: db };
+  const sess = { user: { id: "o", role: "owner" } };
+  let r = await auditApi(scopeReq({ key: "meta_description", done: true }), scopePath, "PATCH", sess, env);
+  assert.equal(r.status, 200);
+  assert.deepEqual(JSON.parse(db.state.done), ["meta_description"]);
+  r = await auditApi(scopeReq({ key: "title", done: true }), scopePath, "PATCH", sess, env);
+  assert.deepEqual(JSON.parse(db.state.done), ["meta_description", "title"]);
+  r = await auditApi(scopeReq({ key: "meta_description", done: false }), scopePath, "PATCH", sess, env);
+  assert.deepEqual(JSON.parse(db.state.done), ["title"]);
+  assert.equal((await auditApi(scopeReq({ key: "bad key!", done: true }), scopePath, "PATCH", sess, env)).status, 400);
+  assert.equal((await auditApi(scopeReq({ key: "title", done: "yes" }), scopePath, "PATCH", sess, env)).status, 400);
 });
