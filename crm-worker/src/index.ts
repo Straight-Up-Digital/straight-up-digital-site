@@ -555,9 +555,11 @@ async function updateContact(request: Request, session: Session, env: Env, conta
   const parsed = await readJsonObject(request);
   if ("response" in parsed) return parsed.response;
   const body = parsed.data;
-  const columns: Record<string, string> = { pipeline_stage: "pipeline_stage", lead_status: "lead_status", next_follow_up_date: "next_follow_up_date" };
+  const columns: Record<string, string> = { pipeline_stage: "pipeline_stage", lead_status: "lead_status", next_follow_up_date: "next_follow_up_date", quote_amount_cents: "quote_amount_cents" };
   const keys = Object.keys(body);
-  if (!keys.length || keys.some(key => !(key in columns) && key !== "notes")) return err(400, "Only pipeline stage, lead status, follow-up date, and notes may be updated");
+  const piiKeys = ["notes", "businessName", "firstName", "surname", "email", "phone", "location", "town", "websiteUrl", "sector"] as const;
+  const piiLimits: Record<string, number> = { notes: 5000, businessName: 120, firstName: 120, surname: 120, email: 254, phone: 40, location: 200, town: 120, websiteUrl: 300, sector: 120 };
+  if (!keys.length || keys.some(key => !(key in columns) && !(piiKeys as readonly string[]).includes(key))) return err(400, "Only stage, status, follow-up date, notes and contact details may be updated");
   const values: Array<string> = [];
   const sets: string[] = [];
   for (const key of keys) {
@@ -568,8 +570,14 @@ async function updateContact(request: Request, session: Session, env: Env, conta
       if (typeof value !== "string" || !["new", "contacted", "qualified", "proposal_sent", "active_client", "not_interested", "do_not_contact"].includes(value)) return err(400, "Invalid lead status");
     } else if (key === "next_follow_up_date") {
       if (!validIsoDateOrEmpty(value)) return err(400, "Follow-up date must be a valid YYYY-MM-DD date or blank");
-    } else if (key === "notes") {
-      if (typeof value !== "string" || value.length > 5000) return err(400, "Notes must be text of at most 5,000 characters");
+    } else if (key === "quote_amount_cents") {
+      if (!Number.isSafeInteger(value) || (value as number) < 0 || (value as number) > 100_000_000) return err(400, "Quote amount must be a whole number of cents between 0 and R1,000,000");
+      sets.push("quote_amount_cents=?"); values.push(value as never);
+    } else if ((piiKeys as readonly string[]).includes(key)) {
+      if (typeof value !== "string" || value.length > piiLimits[key]) return err(400, `${key} must be text within ${piiLimits[key]} characters`);
+      if (key === "businessName" && value.trim().length < 2) return err(400, "Business name is required");
+      if (key === "email" && value.trim() !== "" && !validEmail(value.trim().toLowerCase())) return err(400, "Enter a valid email address");
+      if (key === "phone" && value.trim() !== "" && value.replace(/\D/gu, "").length < 7) return err(400, "Enter a valid phone number");
     } else {
       sets.push(`${columns[key]}=?`);
       values.push(value as string);
@@ -581,15 +589,41 @@ async function updateContact(request: Request, session: Session, env: Env, conta
   const updateValues = [...values, now, TENANT, contactId, ...(session.user.role === "consultant" ? [session.user.id] : [])];
   const auditId = crypto.randomUUID();
   const statements = [db.prepare(updateSql).bind(...updateValues)];
-  if (Object.hasOwn(body, "notes")) {
+  const touchedPii = piiKeys.filter(key => Object.hasOwn(body, key));
+  let vaultIndex = -1;
+  if (touchedPii.length) {
     const pii = await loadContactPii(db, env, contactId);
-    pii.notes = body.notes as string;
+    for (const key of touchedPii) (pii as Record<string, string>)[key] = key === "email" ? (body[key] as string).trim().toLowerCase() : (body[key] as string).trim();
     const encrypted = await encryptVaultPayload(env, vaultContext(TENANT, "contact", contactId), pii);
     const contactGuard = {
       sql: `EXISTS (SELECT 1 FROM crm_contacts WHERE tenant_id=? AND id=?${session.user.role === "consultant" ? " AND assigned_user_id=?" : ""})`,
       bindings: [TENANT, contactId, ...(session.user.role === "consultant" ? [session.user.id] : [])],
     };
-    statements.push(vaultUpsertStatement(db, vaultContext(TENANT, "contact", contactId), encrypted, now, contactGuard));
+    const context = vaultContext(TENANT, "contact", contactId);
+    for (const kind of ["email", "phone"] as const) {
+      if (!Object.hasOwn(body, kind)) continue;
+      const value = kind === "email" ? (body.email as string).trim().toLowerCase() : (body.phone as string).trim();
+      if (!value) {
+        statements.push(db.prepare(`UPDATE crm_contacts SET ${kind}='' WHERE tenant_id=? AND id=?`).bind(TENANT, contactId));
+        statements.push(db.prepare("DELETE FROM crm_pii_lookup_hashes WHERE tenant_id=? AND entity_type='contact' AND entity_id=? AND identity_type=?").bind(TENANT, contactId, kind));
+        continue;
+      }
+      const candidates = await lookupIdentityCandidates(env, TENANT, kind, value);
+      for (const candidate of candidates) {
+        const clash = await db.prepare(`SELECT entity_id FROM crm_pii_lookup_hashes WHERE tenant_id=? AND entity_type='contact' AND identity_type=? AND key_id=? AND lookup_hmac=? AND entity_id<>? LIMIT 1`)
+          .bind(TENANT, kind, candidate.keyId, candidate.digest, contactId).first();
+        if (clash) return err(409, `Another contact already uses that ${kind}`);
+      }
+      statements.push(db.prepare(`UPDATE crm_contacts SET ${kind}=? WHERE tenant_id=? AND id=?`).bind(activeIdentityToken(env, candidates), TENANT, contactId));
+    }
+    vaultIndex = statements.length;
+    statements.push(vaultUpsertStatement(db, context, encrypted, now, contactGuard));
+    for (const kind of ["email", "phone"] as const) {
+      if (!Object.hasOwn(body, kind)) continue;
+      const value = kind === "email" ? (body.email as string).trim().toLowerCase() : (body.phone as string).trim();
+      if (!value) continue;
+      statements.push(...lookupHashStatements(db, context, kind, await lookupIdentityCandidates(env, TENANT, kind, value), now, contactGuard));
+    }
   }
   statements.push(
     db.prepare(`INSERT INTO crm_audit_events (tenant_id,id,actor_user_id,action,entity_type,entity_id,created_at,metadata_json)
@@ -598,7 +632,9 @@ async function updateContact(request: Request, session: Session, env: Env, conta
   );
   const results = await db.batch(statements);
   if (results[0]?.meta?.changes !== 1) return err(404, "Contact not found");
-  if (results.some((result) => result?.meta?.changes !== 1)) return err(500, "The change could not be audited");
+  // The main update and the audit row must each change exactly one row. Optional detail statements (such as clearing lookup hashes) may change none.
+  if (results.at(-1)?.meta?.changes !== 1) return err(500, "The change could not be audited");
+  if (vaultIndex >= 0 && results[vaultIndex]?.meta?.changes !== 1) return err(500, "The contact details could not be saved securely");
   return reply({ ok: true });
 }
 async function createActivity(request: Request, session: Session, env: Env, contactId: string): Promise<Response> {

@@ -1,6 +1,7 @@
 import { encryptPii, encryptedPiiKeyId, lookupCandidates, type PiiCryptoEnv } from "../shared/pii-vault.mts";
 import type { CloudflareWorkerEnv, D1DatabaseBinding, D1StatementBinding } from "./types.ts";
 import type { PaidCustomerSyncInput } from "./paystack.ts";
+import { commissionForProduct } from "./commission-map.ts";
 
 const TENANT = "straight-up-digital";
 
@@ -105,8 +106,20 @@ export async function syncPaidCustomerToCrm(env: CloudflareWorkerEnv, input: Pai
     statements.push(db.prepare(`UPDATE crm_contacts SET lead_status='active_client',pipeline_stage=CASE WHEN pipeline_stage='live' THEN 'live' ELSE ? END,updated_at=? WHERE tenant_id=? AND id=?`).bind(stage, now, TENANT, contactId));
   }
 
-  statements.push(db.prepare(`INSERT OR IGNORE INTO crm_payments (tenant_id,id,contact_id,invoice_id,amount_cents,paid_on,method,reference,notes,created_at)
-    VALUES(?,?,?,NULL,?,?,?,'','',?)`).bind(TENANT, paymentId, contactId, input.amountSubunit, input.paidAt, "paystack", now));
+  // Commission: only when this customer already belongs to a rep's lead. Brand new website customers have no rep, so no commission is created.
+  const commission = commissionForProduct(input.productId);
+  let rep = { assigned: "", tier: "unknown", source: "" };
+  if (commission && !created) {
+    const owner = await db.prepare("SELECT assigned_user_id,lead_source_tier,source FROM crm_contacts WHERE tenant_id=? AND id=?")
+      .bind(TENANT, contactId).first<{ assigned_user_id: string; lead_source_tier: string; source: string }>();
+    if (owner?.assigned_user_id) rep = { assigned: owner.assigned_user_id, tier: owner.lead_source_tier || "unknown", source: owner.source || "" };
+  }
+  const commissionItem = commission && rep.assigned ? commission.item : "";
+  statements.push(db.prepare(`INSERT OR IGNORE INTO crm_payments (tenant_id,id,contact_id,invoice_id,amount_cents,paid_on,method,reference,notes,created_at,
+      commission_item_type,commission_user_id,commission_source_tier,commission_source_type,commission_bundle_build_list_cents,commission_bundle_annual_hosting_list_cents)
+    VALUES(?,?,?,NULL,?,?,?,'','',?,?,?,?,?,?,?)`).bind(TENANT, paymentId, contactId, input.amountSubunit, input.paidAt, "paystack", now,
+      commissionItem, commissionItem ? rep.assigned : "", commissionItem ? rep.tier : "unknown", commissionItem ? rep.source : "",
+      commissionItem ? commission!.bundleBuildListCents : 0, commissionItem ? commission!.bundleAnnualHostingListCents : 0));
   // The Billing tab reads these from the encrypted vault and fails if the record is missing.
   const paymentCipher = await encryptPii(env, { tenantId: TENANT, entityType: "payment", entityId: paymentId }, JSON.stringify({ reference: input.reference, notes: paymentNotes }));
   statements.push(vaultStatement(db, "payment", paymentId, paymentCipher, encryptedPiiKeyId(paymentCipher), now));
