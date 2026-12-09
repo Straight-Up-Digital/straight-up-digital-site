@@ -14,7 +14,7 @@ export const websiteOffer = {
   hostingMonthlyZar: 129,
   maximumPages: 1,
   guardrail:
-    "The One-Page Starter is R1,500 once-off for one mobile page, one call or WhatsApp button, a contact form and one round of changes. All six listed website packages have fixed prices for the stated scope. Standalone builds are paid 50% to start and 50% at launch, after you have seen a preview. Discounted annual bundles are paid in full once-off and include the build plus the first year of hosting; annual hosting renews after that included year. Standalone hosting is billed monthly or on an annual recurring plan. Approved fixed-price products can be paid securely online; variable-scope work remains enquiry-only.",
+    "The One-Page Starter is R1,500 once-off for one mobile page, one call or WhatsApp button, a contact form and one round of changes. All six listed website packages have fixed prices for the stated scope. Standalone builds are paid 50% to start and 50% at launch, after you have seen a preview. Discounted annual bundles are paid in full once-off and include the build plus the first year of hosting; annual hosting renews after that included year. Standalone hosting is billed monthly or on an annual recurring plan. Approved fixed-price products can be paid securely online. Custom work is quoted first.",
 } as const;
 
 export const websiteBuildPaymentTerms = {
@@ -134,7 +134,7 @@ export const monthlyRetainers: MonthlyRetainer[] = [
     includedHosting: "Starter Brand hosting, normally R129/month",
     whatYouGet: [
       "Worry-free hosting, .co.za domain management and security checks",
-      "A quick monthly text or photo update on request",
+      "A quick monthly text or photo update",
     ],
     deliverables: [
       "1 .co.za domain, 2 mailboxes and 2 GB shared storage",
@@ -362,10 +362,24 @@ export const websiteBuildPackages: WebsiteBuildPackage[] = [
   },
 ];
 
-export const hostingAddOns: { name: string; price: string; billing: string; productId: string }[] = [
-  { name: "Email migration", price: "R450", billing: "once-off", productId: "addon-email-migration" },
-  { name: "Extra 10 GB storage", price: "R60", billing: "per month", productId: "addon-extra-storage-monthly" },
-  { name: "Additional domain extensions", price: "From R149", billing: "per year", productId: "addon-extra-domain-annual" },
+/**
+ * Add-ons bought online by existing hosting customers.
+ * `checkoutReady` must match cloudflare/paystack.ts: recurring add-ons turn on
+ * only once their Paystack plan code is filled in there (a test enforces this).
+ */
+export const hostingAddOns: {
+  name: string;
+  price: string;
+  billing: string;
+  productId: string;
+  amountZar: number;
+  recurring: boolean;
+  checkoutReady: boolean;
+  note?: string;
+}[] = [
+  { name: "Email migration", price: "R450", billing: "once-off", productId: "addon-email-migration", amountZar: 450, recurring: false, checkoutReady: true },
+  { name: "Extra 10 GB storage", price: "R60", billing: "per month", productId: "addon-extra-storage-monthly", amountZar: 60, recurring: true, checkoutReady: true },
+  { name: "Additional domain", price: "R149", billing: "per year", productId: "addon-extra-domain-annual", amountZar: 149, recurring: true, checkoutReady: true, note: "Other extensions are quoted." },
 ];
 
 export const onceOffEdits: { slug: string; title: string; priceZar: number }[] = [

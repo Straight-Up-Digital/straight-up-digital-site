@@ -60,7 +60,7 @@ export const pricingFaqs: Faq[] = [
   {
     question: "How can I pay for hosting?",
     answer:
-      "You can pay monthly or yearly using the secure checkout on the approved plan card. The yearly price works out to two months free compared with 12 monthly payments. Variable-scope work remains enquiry-only, while fixed-price plans use online checkout.",
+      "You can pay monthly or yearly using the secure checkout on the approved plan card. The yearly price works out to two months free compared with 12 monthly payments. Custom work is quoted first.",
   },
   {
     question: "What if I only need one fix?",
@@ -75,7 +75,7 @@ export const pricingFaqs: Faq[] = [
   {
     question: "How do I request a hosting plan?",
     answer:
-      "Choose Starter Brand, Business Pro or Team Unlimited, then pick monthly or yearly billing and continue to secure checkout. We confirm availability and your start date; variable-scope services remain enquiry-only.",
+      "Choose Starter Brand, Business Pro or Team Unlimited, then pick monthly or yearly billing and continue to secure checkout. We confirm your start date by email. Custom work is quoted first.",
   },
   {
     question: "Is hosting included in the monthly retainers?",
@@ -85,7 +85,7 @@ export const pricingFaqs: Faq[] = [
   {
     question: "Is the website build a once-off cost?",
     answer:
-      "Yes. The once-off prices are One-Page Starter R1,500; Five-Page Business R3,500; Restaurant & Café R3,950; Guest House & Stay R4,500; Bookings & Appointments R5,500; and Small Online Shop R7,500. Each price covers the scope on its package card. Standalone builds are paid 50% to start and 50% at launch, after you've seen a preview. A discounted bundle is paid in full once-off and includes the first year of hosting, which then renews annually. Hosting is separate for standalone builds. Approved fixed-price options have online checkout; variable-scope work remains enquiry-only.",
+      "Yes. The once-off prices are One-Page Starter R1,500; Five-Page Business R3,500; Restaurant & Café R3,950; Guest House & Stay R4,500; Bookings & Appointments R5,500; and Small Online Shop R7,500. Each price covers the scope on its package card. Standalone builds are paid 50% to start and 50% at launch, after you've seen a preview. A discounted bundle is paid in full once-off and includes the first year of hosting, which then renews annually. Hosting is separate for standalone builds. Approved fixed-price options have online checkout. Custom work is quoted first.",
   },
   {
     question: "What is not included?",

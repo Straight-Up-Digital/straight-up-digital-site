@@ -72,3 +72,16 @@ test("live Paystack add-on plan codes are configured", () => {
   assert.match(pricing, /productId: "addon-extra-domain-annual"/);
   assert.match(page, /<PaystackCheckout productId=\{item\.productId\}/);
 });
+
+test("every add-on button on the pricing page matches the live catalogue", async () => {
+  const { hostingAddOns } = await import("../src/data/pricing.ts");
+  const { LIVE_CATALOGUE } = await import("../cloudflare/paystack.ts");
+  for (const addOn of hostingAddOns) {
+    const live = LIVE_CATALOGUE[addOn.productId];
+    assert.equal(Boolean(live), addOn.checkoutReady, `${addOn.productId}: checkoutReady must match the catalogue`);
+    if (live) {
+      assert.equal(live.amountSubunit, addOn.amountZar * 100);
+      if (addOn.recurring) assert.match(live.planCode, /^PLN_/);
+    }
+  }
+});

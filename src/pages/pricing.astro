@@ -43,18 +43,18 @@ const exampleFixPrice =
       <div>
         <p class="kicker">Pricing</p>
         <h1 class="page-hero__title">
-          Website design prices, hosting and support plans.
+          Website packages, email hosting and support plans, with the prices up front.
         </h1>
         <div class="page-hero__actions">
           <a class="btn btn--primary" href="/contact">
-            Get a quote
+            Ask about custom work
             <svg class="btn__arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"></path></svg>
           </a>
           <a class="btn btn--secondary" href="#hosting-packages">See hosting plans</a>
         </div>
       </div>
       <p class="page-hero__lede">
-        Compare fixed-price website packages, business email plans and monthly support. Approved fixed-price products use secure online checkout; custom work remains enquiry-only.
+        Websites from R1,500, business email hosting from R129 a month and support plans from R249 a month. Pay securely online for the fixed-price options, or ask us about anything custom.
       </p>
     </div>
   </section>
@@ -206,7 +206,7 @@ const exampleFixPrice =
           the balance. Discounted annual bundles are a separate offer: the full
           bundle price is paid once-off, includes the first year of hosting, and
           annual renewal begins after that year. Every order is confirmed in
-          writing before work starts. Approved fixed-price products can be paid securely online.
+          writing before work starts. Fixed-price packages can be paid securely online.
         </p>
       </div>
 
@@ -322,7 +322,6 @@ const exampleFixPrice =
                 </ul>
               </details>
               <PaystackCheckout productId={`retainer-${plan.name.toLowerCase().replaceAll(" ", "-")}-monthly`} label={`${plan.name} monthly support`} recurring />
-              <a class="btn btn--primary btn--on-ivory" href={`/contact?plan=retainer-level-${plan.level}&billing=monthly#enquiry`}>Ask about Level {plan.level}</a>
             </article>
           ))}
         </div>
@@ -342,7 +341,6 @@ const exampleFixPrice =
               <h4>{item.title}</h4>
               <p>{formatZar(item.priceZar)}</p>
               <PaystackCheckout productId={`edit-${item.slug}`} label={item.title} />
-              <a class="link-arrow" href={`/contact?plan=${item.slug}&billing=once-off#enquiry`}>Request this edit</a>
             </article>
           ))}
         </div>
@@ -360,8 +358,13 @@ const exampleFixPrice =
             <article class="edit-rate">
               <h4>{item.name}</h4>
               <p>{item.price}<span> · {item.billing}</span></p>
-              <PaystackCheckout productId={item.productId} label={item.name} recurring={item.billing !== "once-off"} />
-              <a class="link-arrow" href={`/contact?plan=${item.name === "Email migration" ? "email-migration" : item.name === "Extra 10 GB storage" ? "extra-storage" : "domain"}#enquiry`}>Ask about this add-on</a>
+              {item.note && <p class="edit-rate__note">{item.note}</p>}
+              {item.checkoutReady ? (
+                <PaystackCheckout productId={item.productId} label={item.name} recurring={item.recurring} />
+              ) : (
+                <a class="btn btn--primary btn--on-ivory" href={`/contact?plan=${item.productId}#enquiry`}>Add this to your plan</a>
+              )}
+              <a class="link-arrow" href={`/contact?plan=${item.productId}#enquiry`}>Ask about this add-on</a>
             </article>
           ))}
         </div>

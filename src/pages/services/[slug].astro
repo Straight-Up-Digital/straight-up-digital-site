@@ -51,7 +51,7 @@ const seo: Record<string, { title: string; description: string; keywords: string
   },
   "online-reputation-and-review-checks": {
     title: "Online Reputation & Review Checks | Straight Up Digital",
-    description: "A look at the reviews and listings customers check before they contact you, with practical ways to improve them. Planned service for small businesses.",
+    description: "A look at the reviews and listings customers check before they contact you, with practical ways to improve them. Included in the free audit.",
     keywords: "online reputation check, Google review management, business review audit, small business reputation",
   },
 };
@@ -78,25 +78,25 @@ const serviceJsonLd = {
 const isHosting = service.slug === "managed-hosting-and-domains";
 const isWebsiteBuild = service.slug === "website-design-and-development";
 const isAudit = service.slug === "digital-presence-audits";
-const isAvailable = service.status === "available";
+const isAvailable = service.status === "free";
 const primaryHref = isAudit
   ? "/digital-audit#request"
   : isWebsiteBuild
     ? "#website-packages"
-  : service.status === "planned"
-    ? "/digital-audit"
-    : `/contact?plan=${encodeURIComponent(service.slug)}#enquiry`;
+    : isHosting
+      ? "/pricing#hosting-packages"
+      : service.status === "free"
+        ? "/digital-audit#request"
+        : `/contact?plan=${encodeURIComponent(service.slug)}#enquiry`;
 const primaryLabel = isAudit
   ? "Get your free audit"
   : isHosting
-    ? "Check plan availability"
-  : isWebsiteBuild
-    ? "Compare website packages"
-  : service.status === "planned"
-    ? "Start with the available audit"
+    ? "Choose a hosting plan"
     : isWebsiteBuild
-      ? "Discuss your website"
-      : "Ask about this service";
+      ? "Compare website packages"
+      : service.status === "free"
+        ? "Get your free audit"
+        : "Get a quote";
 const websiteBuildImages = [
   {
     title: "Online shops",
@@ -214,10 +214,9 @@ const websiteBuildImages = [
           ))}
         </div>
         <p class="pricing-guardrail" style="margin-top: 24px;">
-          Prices are fixed for the listed package scope. Hosting begins at
-          R129/month. We confirm the selected package, delivery date, applicable
-          taxes, licences and exclusions in writing before you commit. These
-          fixed-price deposits can be paid securely online; variable-scope work remains enquiry-only.
+          Prices are fixed for the listed package scope. Hosting starts at
+          R129/month. Pay the 50% deposit securely online to start, or ask for a
+          written quote first. Anything outside the package is quoted separately.
         </p>
       </div>
     </section>
@@ -250,8 +249,8 @@ const websiteBuildImages = [
             </article>
           ))}
         </div>
-        <p class="pricing-guardrail" style="margin-top: 24px;">Payment gateways, booking or membership platforms, hosting, licences, transaction fees, large data imports and ongoing maintenance are included only when the written quote says so. We will confirm third-party costs before you approve the work.</p>
-        <p style="margin-top: 28px;"><a class="btn btn--primary btn--on-ivory" href={`/contact?plan=${encodeURIComponent(service.slug)}#enquiry`}>Discuss a specialist build</a></p>
+        <p class="pricing-guardrail" style="margin-top: 24px;">Third-party costs such as payment gateways, booking platforms, licences and transaction fees are listed in your quote before you approve anything.</p>
+        <p style="margin-top: 28px;"><a class="btn btn--primary btn--on-ivory" href={`/contact?plan=${encodeURIComponent(service.slug)}#enquiry`}>Get a custom quote</a></p>
       </div>
     </section>
   )}
@@ -264,7 +263,7 @@ const websiteBuildImages = [
             <p class="kicker">Hosting choices</p>
             <h2 class="h2" id="hosting-plans-title" style="margin-top: 14px;">Choose the plan that fits your team.</h2>
           </div>
-          <p class="body">Choose a plan on the pricing page to use secure checkout. We confirm availability and the start date before provisioning.</p>
+          <p class="body">Pick a plan and pay securely online. We confirm your start date by email.</p>
         </div>
         <div class="service-catalog service-catalog--plans">
           {hostingPlans.map((plan) => (
@@ -279,14 +278,14 @@ const websiteBuildImages = [
             </article>
           ))}
         </div>
-        <p class="pricing-guardrail" style="margin-top: 24px;">Monthly and annual hosting use secure checkout on the pricing page. A discounted annual bundle includes the first hosting year in its once-off price, then annual hosting renews after that included year.</p>
+        <p class="pricing-guardrail" style="margin-top: 24px;">Pay monthly or annually. A discounted annual bundle includes your first hosting year, then hosting renews yearly.</p>
       </div>
     </section>
   )}
 
   <CtaBand
-    title={isAvailable ? "Ready to take the next step?" : service.status === "planned" ? "Start with what is available today." : "Tell us what you need."}
-    body={isAudit ? "The audit is free and reviewed by a person. We will explain the findings and agree any paid work with you first." : "Send a short description. We will reply with questions, scope and a written quote before you commit."}
+    title={isAvailable ? "Ready to take the next step?" : service.status === "online" ? "Ready to get started?" : "Tell us what you need."}
+    body={isAudit ? "The audit is free and reviewed by a person. We will explain the findings and agree any paid work with you first." : "Send a short description. We reply with a written quote before you commit to anything."}
     primaryLabel={primaryLabel}
     primaryHref={primaryHref}
     secondaryLabel="Browse all services"

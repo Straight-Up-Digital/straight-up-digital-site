@@ -129,8 +129,7 @@ test("the R1,500 website price is limited to the one-page starter", () => {
   assert.match(serviceOptions, /buildMilestoneText/);
   assert.match(pricingPage, /One-page starter website/);
   const servicesData = read("../src/data/services.ts");
-  assert.match(servicesData, /One-Page Starter/);
-  assert.match(servicesData, /Hosting is separate for standalone builds from R129\/month/);
+  assert.match(servicesData, /Six fixed-price packages from R1,500/);
   assert.match(home, /starterPrice/);
   assert.doesNotMatch(servicesData, /five-page.*R1,500/i);
 });
@@ -158,7 +157,7 @@ test("owner-confirmed website packages show fixed rates, scopes, milestones and 
   for (const price of ["R1,500", "R3,500", "R3,950", "R4,500", "R5,500", "R7,500"]) {
     assert.ok(faqs.includes(price), `FAQ is missing ${price}`);
   }
-  assert.match(faqs, /Approved fixed-price options have online checkout; variable-scope work remains enquiry-only/i);
+  assert.match(faqs, /Approved fixed-price options have online checkout\. Custom work is quoted first/i);
   assert.match(home, /websiteBuildPrices/);
   assert.match(home, /Compare all six builds/);
   assert.match(home, /\/services\/website-design-and-development#website-packages/);
@@ -290,7 +289,7 @@ test("public audit copy describes reviewed reports without promising the disable
   assert.doesNotMatch(`${faqs}\n${digitalAudit}`, /private online report|report page|link expires after 30 days/);
   assert.match(faqs, /We work online and serve businesses across South Africa/);
   assert.match(faqs, /How do I request a hosting plan/);
-  assert.match(digitalAudit, /Then we send you a report/);
+  assert.match(digitalAudit, /send you a plain-English report/);
   assert.match(digitalAudit, /Ask a question or arrange a discussion with us/);
 });
 

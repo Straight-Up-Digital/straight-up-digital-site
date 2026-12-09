@@ -4,7 +4,6 @@ import CtaBand from "../components/CtaBand.astro";
 import {
   services,
   serviceStatusMeta,
-  type ServiceStatus,
 } from "../data/services";
 
 const description =
@@ -12,7 +11,6 @@ const description =
 const keywords =
   "web design services South Africa, website hosting, business email, Google Business Profile help, on-page SEO";
 
-const statuses: ServiceStatus[] = ["available", "on-request", "planned"];
 
 const serviceJsonLd = services.map((service) => ({
   "@context": "https://schema.org",
@@ -38,7 +36,7 @@ const serviceJsonLd = services.map((service) => ({
       <div>
         <p class="kicker"><span>Services</span></p>
         <h1 class="page-hero__title">
-          Website design, email, hosting and practical digital support.
+          Websites, business email, hosting and help with your Google listing.
         </h1>
         <div class="page-hero__actions">
           <a class="btn btn--primary" href="/digital-audit#request">
@@ -49,26 +47,8 @@ const serviceJsonLd = services.map((service) => ({
         </div>
       </div>
       <p class="page-hero__lede">
-        Start with the free audit, compare the available packages, or ask about a service that needs a written scope.
+        Open any service to see who it is for, what you get and what it costs. Not sure what you need? The free audit tells you what is worth doing first.
       </p>
-    </div>
-  </section>
-
-  <section class="section section--tight" aria-labelledby="status-title">
-    <div class="container">
-      <h2 class="visually-hidden" id="status-title">How service statuses work</h2>
-      <div class="status-legend">
-        {
-          statuses.map((status) => (
-            <div class="status-legend__item">
-              <span class:list={["status", `status--${status}`]}>
-                {serviceStatusMeta[status].label}
-              </span>
-              <p>{serviceStatusMeta[status].description}</p>
-            </div>
-          ))
-        }
-      </div>
     </div>
   </section>
 
@@ -91,7 +71,7 @@ const serviceJsonLd = services.map((service) => ({
               </span>
               <h3>{service.title}</h3>
               <p>{service.summary}</p>
-              <span class="service-catalog__link">Read service details <span aria-hidden="true">→</span></span>
+              <span class="service-catalog__link">See details <span aria-hidden="true">→</span></span>
             </a>
           ))
         }
