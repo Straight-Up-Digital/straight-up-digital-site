@@ -512,3 +512,15 @@ test("contact detail edits reject a bad phone, a bad email and a blank business 
     assert.equal(response.status, 400);
   }
 });
+
+test("a person on the opt-out list cannot be added as a lead", async () => {
+  const { db, sessionToken, csrfToken } = await seed("owner");
+  const prepare = db.prepare.bind(db);
+  db.prepare = (sql) => { const st = prepare(sql); if (/FROM crm_suppression_hashes/u.test(sql)) { const bind = st.bind.bind(st); st.bind = (...a) => { bind(...a); st.first = async () => ({ x: 1 }); return st; }; } return st; };
+  const response = await worker.fetch(writeRequest("/api/contacts", {
+    sessionToken, csrfToken, method: "POST", body: { businessName: "Opted Out Plumbing", email: "stop@example.test", phone: "021 555 0111" },
+  }), env(db));
+  assert.equal(response.status, 409);
+  assert.match((await response.json()).error, /asked not to be contacted/u);
+  assert.equal(db.contacts.length, 2, "no new contact row");
+});
