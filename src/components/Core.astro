@@ -239,18 +239,14 @@ const markers = categories.map((category, index) => {
     <circle cx="360" cy="360" r="7" fill="#0A0D0B" stroke="#C9CFCB" stroke-opacity="0.5" stroke-width="1" class="core__hub"></circle>
   </svg>
 
-  {
-    openOnView && (
-      <button class="core__toggle" type="button" data-core-toggle hidden>
-        Show example reading
-      </button>
-    )
-  }
 </figure>
 
 <script>
   // The audit Core opens once, when it is actually in view. The hero Core stays
   // closed. Reduced-motion and no-JS visitors see the open reading instead.
+  const w = window as unknown as { __sudCoreInit?: boolean };
+  if (!w.__sudCoreInit) {
+  w.__sudCoreInit = true;
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   const cores = Array.from(
     document.querySelectorAll<HTMLElement>("[data-core][data-open-on-view]"),
@@ -304,5 +300,6 @@ const markers = categories.map((category, index) => {
 
       cores.forEach((core) => observer.observe(core));
     }
+  }
   }
 </script>

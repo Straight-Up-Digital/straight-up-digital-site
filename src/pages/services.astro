@@ -99,29 +99,3 @@ const serviceJsonLd = services.map((service) => ({
   />
 </BaseLayout>
 
-<script>
-  const links = Array.from(
-    document.querySelectorAll<HTMLAnchorElement>("[data-service-link]"),
-  );
-  const sections = links
-    .map((link) => document.getElementById(link.dataset.serviceLink ?? ""))
-    .filter((section): section is HTMLElement => Boolean(section));
-
-  if (sections.length > 0 && "IntersectionObserver" in window) {
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (!entry.isIntersecting) return;
-          links.forEach((link) => {
-            const isCurrent = link.dataset.serviceLink === entry.target.id;
-            if (isCurrent) link.setAttribute("aria-current", "true");
-            else link.removeAttribute("aria-current");
-          });
-        });
-      },
-      { rootMargin: "-30% 0px -60% 0px" },
-    );
-
-    sections.forEach((section) => observer.observe(section));
-  }
-</script>

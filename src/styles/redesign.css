@@ -15,7 +15,7 @@
   --line-strong: rgba(245, 247, 244, 0.25);
   --line-soft: rgba(245, 247, 244, 0.08);
   --on-ivory: #080b0a;
-  --on-ivory-muted: #a5ada6;
+  --on-ivory-muted: #4b544d;
   --radius-control: 8px;
   --radius-panel: 16px;
   --content: 1320px;
@@ -37,7 +37,7 @@ body { background: var(--obsidian); color: var(--ivory); }
 .display, .hero__title, .page-hero__title { letter-spacing: -.045em; }
 .lede, .body, .hero__lede, .page-hero__lede { color: var(--silver); }
 .small, .caption { color: var(--muted); }
-.ivory, .trust, .legal { background: var(--panel); color: var(--ivory); }
+.ivory, .trust, .legal { background: var(--panel); color: var(--ivory); --on-ivory-muted: #a5ada6; }
 .ivory .lede, .ivory .body, .ivory .small, .ivory .caption, .ivory .kicker,
 .trust .body, .trust .lede, .trust .kicker { color: var(--silver); }
 .ivory .kicker span, .trust .kicker span { color: var(--lime); }
