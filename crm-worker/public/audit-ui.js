@@ -25,8 +25,11 @@
       box.querySelector('[data-use-pitch]').addEventListener('click', () => onUse(s.pitch));
     }
     const list = el('ul', { class: 'audit-list' });
+    const doneSet = new Set(Array.isArray(audit.scopeDone) ? audit.scopeDone : []);
     for (const c of problems.slice(0, 12)) {
-      list.append(el('li', {}, el('strong', { text: `${ICON[c.status]}: ${c.label}` }), el('div', { text: c.detail }), el('div', { class: 'muted', text: `Fix: ${c.fix}` }), el('div', { class: 'muted', text: `Why it matters: ${c.why}` })));
+      const tick = el('input', { type: 'checkbox', 'aria-label': `Mark done: ${c.label}` }); tick.checked = doneSet.has(c.key);
+      tick.addEventListener('change', async () => { tick.disabled = true; try { await window.api(`/contacts/${encodeURIComponent(audit.contactId)}/audits/${encodeURIComponent(audit.id)}/scope`, { method: 'PATCH', body: JSON.stringify({ key: c.key, done: tick.checked }) }); } catch { tick.checked = !tick.checked; } tick.disabled = false; });
+      list.append(el('li', {}, el('label', {}, tick, el('strong', { text: ` ${ICON[c.status]}: ${c.label}` })), el('div', { text: c.detail }), el('div', { class: 'muted', text: `Fix: ${c.fix}` }), el('div', { class: 'muted', text: `Why it matters: ${c.why}` })));
     }
     if (!problems.length) list.append(el('li', { class: 'muted', text: 'No problems found.' }));
     box.append(list);
@@ -63,7 +66,7 @@
     const card = el('section', { class: 'card', 'data-audit-card': '1' }, el('div', { class: 'row-between' }, el('h3', { text: 'Website audit' }), run), status, body);
     composer.before(card);
     const useIt = text => { const f = composer.querySelector('[data-finding]'); if (f) { f.value = text; f.dispatchEvent(new Event('input', { bubbles: true })); status.textContent = 'Added to the message below.'; } };
-    const show = audit => renderAudit(body, audit, useIt);
+    const show = audit => renderAudit(body, { ...audit, contactId: id }, useIt);
     try {
       const r = await window.api(`/contacts/${encodeURIComponent(id)}/audits`);
       if (r.audits && r.audits.length) show(r.audits[0]); else body.replaceChildren(el('p', { class: 'muted', text: 'No audit yet. Run one to see what to fix and a ready-made line for your message.' }));

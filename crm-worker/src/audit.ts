@@ -193,6 +193,21 @@ async function visibleContact(session: AuditSession, env: AuditEnv, id: string):
 }
 
 export async function auditApi(request: Request, path: string, method: string, session: AuditSession, env: AuditEnv, fetcher: typeof fetch = fetch): Promise<Response | null> {
+  const scopeMatch = path.match(/^\/api\/contacts\/([A-Za-z0-9_-]{1,128})\/audits\/([A-Za-z0-9_-]{1,128})\/scope$/u);
+  if (scopeMatch && method === "PATCH") {
+    if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) return fail(415, "JSON request required");
+    let body: { key?: unknown; done?: unknown };
+    try { body = JSON.parse(await request.text()); } catch { return fail(400, "Invalid request"); }
+    if (typeof body?.key !== "string" || !/^[a-z0-9_-]{1,60}$/iu.test(body.key) || typeof body.done !== "boolean") return fail(400, "Send a check key and done true or false");
+    if (!await visibleContact(session, env, scopeMatch[1])) return fail(404, "Contact not found");
+    const row = await env.CRM_DB.prepare("SELECT scope_items_json FROM crm_audits WHERE tenant_id=? AND id=? AND contact_id=?").bind(TENANT, scopeMatch[2], scopeMatch[1]).first<{ scope_items_json: string }>();
+    if (!row) return fail(404, "Audit not found");
+    let done: string[] = [];
+    try { const v = JSON.parse(row.scope_items_json || "[]"); if (Array.isArray(v)) done = v.filter((x) => typeof x === "string"); } catch { /* start fresh */ }
+    done = body.done ? [...new Set([...done, body.key])].slice(0, 60) : done.filter((x) => x !== body.key);
+    await env.CRM_DB.prepare("UPDATE crm_audits SET scope_items_json=? WHERE tenant_id=? AND id=? AND contact_id=?").bind(JSON.stringify(done), TENANT, scopeMatch[2], scopeMatch[1]).run();
+    return ok({ ok: true, scopeDone: done });
+  }
   const match = path.match(/^\/api\/contacts\/([A-Za-z0-9_-]{1,128})\/(audit|audits)$/u);
   if (!match) return null;
   const [, contactId, kind] = match;
@@ -200,8 +215,8 @@ export async function auditApi(request: Request, path: string, method: string, s
   const contact = await visibleContact(session, env, contactId);
   if (!contact) return fail(404, "Contact not found");
   if (kind === "audits" && method === "GET") {
-    const rows = await db.prepare("SELECT id,audit_date,score,coverage,confidence,summary_json,created_at FROM crm_audits WHERE tenant_id=? AND contact_id=? ORDER BY created_at DESC LIMIT 10").bind(TENANT, contactId).all();
-    const audits = (rows.results || []).map((r) => { let summary: unknown = {}; try { summary = JSON.parse(String(r.summary_json || "{}")); } catch { /* ignore */ } return { id: r.id, auditDate: r.audit_date, score: r.score, coverage: r.coverage, confidence: r.confidence, summary }; });
+    const rows = await db.prepare("SELECT id,audit_date,score,coverage,confidence,summary_json,scope_items_json,created_at FROM crm_audits WHERE tenant_id=? AND contact_id=? ORDER BY created_at DESC LIMIT 10").bind(TENANT, contactId).all();
+    const audits = (rows.results || []).map((r) => { let summary: unknown = {}; try { summary = JSON.parse(String(r.summary_json || "{}")); } catch { /* ignore */ } let scopeDone: string[] = []; try { const v = JSON.parse(String(r.scope_items_json || "[]")); if (Array.isArray(v)) scopeDone = v.filter((x) => typeof x === "string").slice(0, 60); } catch { /* ignore */ } return { id: r.id, auditDate: r.audit_date, score: r.score, coverage: r.coverage, confidence: r.confidence, summary, scopeDone }; });
     return ok({ audits });
   }
   if (kind !== "audit" || method !== "POST") return fail(405, "Method not allowed");
