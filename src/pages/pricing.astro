@@ -360,6 +360,7 @@ const exampleFixPrice =
             <article class="edit-rate">
               <h4>{item.name}</h4>
               <p>{item.price}<span> · {item.billing}</span></p>
+              <PaystackCheckout productId={item.productId} label={item.name} recurring={item.billing !== "once-off"} />
               <a class="link-arrow" href={`/contact?plan=${item.name === "Email migration" ? "email-migration" : item.name === "Extra 10 GB storage" ? "extra-storage" : "domain"}#enquiry`}>Ask about this add-on</a>
             </article>
           ))}

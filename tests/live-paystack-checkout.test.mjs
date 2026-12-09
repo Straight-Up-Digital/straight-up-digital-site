@@ -14,6 +14,8 @@ const expectedRecurring = {
   "retainer-active-growth-monthly": "PLN_1ory114ufg57dwm",
   "retainer-lead-builder-monthly": "PLN_7dnyctbeezptpva",
   "retainer-full-digital-desk-monthly": "PLN_w34mjgr1ec11r61",
+  "addon-extra-storage-monthly": "PLN_b7d1pqkggn0sp90",
+  "addon-extra-domain-annual": "PLN_gl5zas18zw4dl5o",
 };
 
 test("every approved recurring product has a fixed ZAR amount and exact Paystack plan code", () => {
@@ -28,7 +30,7 @@ test("every approved recurring product has a fixed ZAR amount and exact Paystack
 
 test("every approved once-off product is server-priced and marked once-off", () => {
   const onceOff = Object.values(LIVE_CATALOGUE).filter((product) => product.kind === "once_off");
-  assert.equal(onceOff.length, 18, "6 deposits + 8 annual bundles + 4 fixed-price edits");
+  assert.equal(onceOff.length, 19, "6 deposits + 8 annual bundles + 4 fixed-price edits + email migration");
   for (const product of onceOff) {
     assert.ok(Number.isSafeInteger(product.amountSubunit) && product.amountSubunit >= 100);
     assert.equal(product.planCode, undefined);
@@ -36,8 +38,18 @@ test("every approved once-off product is server-priced and marked once-off", () 
   }
 });
 
+test("hosting add-ons expose the approved live prices and billing frequencies", () => {
+  assert.deepEqual(LIVE_CATALOGUE["addon-email-migration"], {
+    label: "Email migration", amountSubunit: 45_000, kind: "once_off", purchaseType: "once_off",
+  });
+  assert.equal(LIVE_CATALOGUE["addon-extra-storage-monthly"].amountSubunit, 6_000);
+  assert.equal(LIVE_CATALOGUE["addon-extra-storage-monthly"].frequency, "monthly");
+  assert.equal(LIVE_CATALOGUE["addon-extra-domain-annual"].amountSubunit, 14_900);
+  assert.equal(LIVE_CATALOGUE["addon-extra-domain-annual"].frequency, "annual");
+});
+
 test("checkout customer validation requires name, WhatsApp number, and email", () => {
-  assert.deepEqual(parseCheckoutCustomer({ name: " Ada Lovelace ", whatsapp: "+27 82 123 4567", email: " ADA@EXAMPLE.CO.ZA " }), {
+  assert.deepEqual(parseCheckoutCustomer({ name: " Ada Lovelace ", whatsapp: "+27 82 123 4567", email: " ADA@EXAMPLE.CO.ZA ", consent_given: true }), {
     name: "Ada Lovelace", whatsapp: "+27 82 123 4567", email: "ada@example.co.za",
   });
   for (const body of [
@@ -45,6 +57,7 @@ test("checkout customer validation requires name, WhatsApp number, and email", (
     { name: "Ada Lovelace", email: "ada@example.co.za" },
     { name: "Ada Lovelace", whatsapp: "+27 82 123 4567" },
     { name: "A", whatsapp: "123", email: "bad" },
+    { name: "Ada Lovelace", whatsapp: "+27 82 123 4567", email: "ada@example.co.za", consent_given: false },
   ]) assert.throws(() => parseCheckoutCustomer(body), /checkout customer/i);
 });
 
@@ -55,7 +68,7 @@ test("production initialization sends only the server-owned amount and approved 
   const response = await handlePaystackInitialize(new Request("https://site.example/api/paystack/initialize", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name: "Ada Lovelace", whatsapp: "+27 82 123 4567", email: "ada@example.co.za", product_id: "hosting-starter-brand-monthly", amount: 1 }),
+    body: JSON.stringify({ name: "Ada Lovelace", whatsapp: "+27 82 123 4567", email: "ada@example.co.za", consent_given: true, product_id: "hosting-starter-brand-monthly", amount: 1 }),
   }), liveEnv, {
     newReference: () => "sud-live-synthetic-001",
     fetcher: async (_input, init) => {

@@ -55,6 +55,10 @@ function nextDueDate(paidAt: string, frequency: "monthly" | "annual"): string {
   date.setUTCMonth(date.getUTCMonth() + (frequency === "annual" ? 12 : 1));
   return date.toISOString().slice(0, 10);
 }
+function recurringItemType(productId: string): "hosting" | "retainer" | "domain_renewal" {
+  if (productId === "addon-extra-domain-annual") return "domain_renewal";
+  return productId.startsWith("retainer-") ? "retainer" : "hosting";
+}
 
 export async function syncPaidCustomerToCrm(env: CloudflareWorkerEnv, input: PaidCustomerInput): Promise<{ contactId: string; duplicate: boolean }> {
   const db = env.CRM_DB;
@@ -71,13 +75,15 @@ export async function syncPaidCustomerToCrm(env: CloudflareWorkerEnv, input: Pai
 
   const now = new Date().toISOString();
   const name = contactName(input.name);
+  const activeEmail = emailCandidates.find((candidate) => candidate.keyId === env.CRM_PII_ACTIVE_LOOKUP_KEY_ID);
+  if (!activeEmail) throw new Error("CRM lookup active key is unavailable");
   const paymentNotes = JSON.stringify({ product_id: input.productId, product: input.product.label, currency: input.currency, purchase_type: input.product.purchaseType, plan_code: input.planCode || "" });
   const paymentId = `paystack-${input.reference}`;
   const statements: D1StatementBinding[] = [];
   let created = false;
 
   if (!contactId) {
-    contactId = crypto.randomUUID();
+    contactId = `paystack-contact-${activeEmail.digest}`;
     created = true;
     const pii: CrmContactPii = {
       businessName: input.name,
@@ -94,13 +100,13 @@ export async function syncPaidCustomerToCrm(env: CloudflareWorkerEnv, input: Pai
     const ciphertext = await encryptPii(env, vaultContext(contactId), JSON.stringify(pii));
     const emailToken = activeToken(env, emailCandidates);
     const phoneToken = activeToken(env, phoneCandidates);
-    statements.push(db.prepare(`INSERT INTO crm_contacts (tenant_id,id,business_name,email,phone,lead_status,pipeline_stage,source,next_follow_up_date,created_at,updated_at)
-      VALUES(?,?,?,?,?,'active_client','live','website_inbound','',?,?)`).bind(TENANT, contactId, input.name, emailToken, phoneToken, now, now));
+    statements.push(db.prepare(`INSERT OR IGNORE INTO crm_contacts (tenant_id,id,business_name,email,phone,lead_status,pipeline_stage,source,next_follow_up_date,consent_text_version,consent_recorded_at,created_at,updated_at)
+      VALUES(?,?,?,?,?,'active_client','live','website_inbound','',?,?,?,?)`).bind(TENANT, contactId, "", emailToken, phoneToken, input.consentTextVersion || "checkout-v1", input.consentRecordedAt || now, now, now));
     statements.push(vaultStatement(db, contactId, ciphertext, encryptedPiiKeyId(ciphertext), now));
     statements.push(...lookupStatements(db, contactId, "email", emailCandidates, now));
     statements.push(...lookupStatements(db, contactId, "phone", phoneCandidates, now));
   } else {
-    statements.push(db.prepare(`UPDATE crm_contacts SET lead_status='active_client',pipeline_stage='live',source='website_inbound',updated_at=? WHERE tenant_id=? AND id=?`).bind(now, TENANT, contactId));
+    statements.push(db.prepare(`UPDATE crm_contacts SET lead_status='active_client',consent_text_version=?,consent_recorded_at=?,updated_at=? WHERE tenant_id=? AND id=?`).bind(input.consentTextVersion || "checkout-v1", input.consentRecordedAt || now, now, TENANT, contactId));
   }
 
   statements.push(db.prepare(`INSERT OR IGNORE INTO crm_payments (tenant_id,id,contact_id,invoice_id,amount_cents,paid_on,method,reference,notes,created_at)
@@ -108,11 +114,11 @@ export async function syncPaidCustomerToCrm(env: CloudflareWorkerEnv, input: Pai
 
   if (input.product.kind === "recurring" && input.planCode) {
     const recurringId = `paystack-recurring-${input.planCode}-${contactId}`;
-    statements.push(db.prepare(`INSERT OR IGNORE INTO crm_recurring_items (tenant_id,id,contact_id,item_type,description,amount_cents,frequency,next_due_on,last_paid_on,active,created_at,updated_at)
-      VALUES(?,?,?,?,?,?,?,?,?,1,?,?)`).bind(TENANT, recurringId, contactId, input.productId.startsWith("retainer-") ? "retainer" : "hosting", input.product.label, input.amountSubunit, input.product.frequency || "monthly", nextDueDate(input.paidAt, input.product.frequency || "monthly"), input.paidAt, now, now));
+    statements.push(db.prepare(`INSERT INTO crm_recurring_items (tenant_id,id,contact_id,item_type,description,amount_cents,frequency,next_due_on,last_paid_on,active,created_at,updated_at)
+      VALUES(?,?,?,?,?,?,?,?,?,1,?,?) ON CONFLICT(tenant_id,id) DO UPDATE SET description=excluded.description,amount_cents=excluded.amount_cents,frequency=excluded.frequency,next_due_on=excluded.next_due_on,last_paid_on=excluded.last_paid_on,active=1,updated_at=excluded.updated_at`).bind(TENANT, recurringId, contactId, recurringItemType(input.productId), input.product.label, input.amountSubunit, input.product.frequency || "monthly", nextDueDate(input.paidAt, input.product.frequency || "monthly"), input.paidAt, now, now));
   }
   statements.push(db.prepare(`INSERT OR IGNORE INTO crm_audit_events (tenant_id,id,actor_user_id,action,entity_type,entity_id,created_at,metadata_json)
-    VALUES(?,?,?,'payment.received','contact',?,?,?)`).bind(TENANT, crypto.randomUUID(), "system:paystack", contactId, now, paymentNotes));
+    VALUES(?,?,?,'payment.received','contact',?,?,?)`).bind(TENANT, `paystack-payment-${input.reference}`, "system:paystack", contactId, now, paymentNotes));
   await db.batch(statements);
   return { contactId, duplicate: !created };
 }

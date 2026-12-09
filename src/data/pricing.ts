@@ -362,10 +362,10 @@ export const websiteBuildPackages: WebsiteBuildPackage[] = [
   },
 ];
 
-export const hostingAddOns: { name: string; price: string; billing: string }[] = [
-  { name: "Email migration", price: "R450", billing: "once-off" },
-  { name: "Extra 10 GB storage", price: "R60", billing: "per month" },
-  { name: "Additional domain extensions", price: "From R149", billing: "per year" },
+export const hostingAddOns: { name: string; price: string; billing: string; productId: string }[] = [
+  { name: "Email migration", price: "R450", billing: "once-off", productId: "addon-email-migration" },
+  { name: "Extra 10 GB storage", price: "R60", billing: "per month", productId: "addon-extra-storage-monthly" },
+  { name: "Additional domain extensions", price: "From R149", billing: "per year", productId: "addon-extra-domain-annual" },
 ];
 
 export const onceOffEdits: { slug: string; title: string; priceZar: number }[] = [
