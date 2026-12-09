@@ -141,5 +141,15 @@ const structuredData = [organization, ...jsonLd];
       <WhatsAppButton />
       <BackToTopButton />
     </div>
+    <script>
+      document.addEventListener("click", (event) => {
+        const target = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[href]") : null;
+        if (!target) return;
+        const href = target.getAttribute("href") ?? "";
+        if (href.includes("wa.me/") || target.dataset.trackEvent === "whatsapp_click") {
+          window.dispatchEvent(new CustomEvent("sud:conversion", { detail: { event: "whatsapp_click", href } }));
+        }
+      });
+    </script>
   </body>
 </html>

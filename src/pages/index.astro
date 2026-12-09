@@ -1,6 +1,7 @@
 ---
 import BaseLayout from "../layouts/BaseLayout.astro";
 import CtaBand from "../components/CtaBand.astro";
+import { buildWhatsAppUrl, contact, ownerSupplied, site } from "../data/site";
 import { hostingPlans, monthlyRetainers, websiteBuildPackages } from "../data/pricing";
 import { websiteBuildHostingBundles, websiteHostingBundles } from "../data/bundles";
 
@@ -112,44 +113,66 @@ const solutionTiles = [
 const conceptCards = [
   {
     title: "Guest-stay information",
-    category: "Accommodation concept",
+    category: "Concept Build · Accommodation",
     image: "/images/art-directed/guest-house.webp",
-    alt: "An art-directed guest-room visual for an example accommodation website concept.",
+    alt: "A guest-room visual for a guest house and B&B website concept build.",
+    href: "/guest-house-websites-south-africa/",
   },
   {
     title: "Menu and enquiries",
-    category: "Restaurant concept",
+    category: "Concept Build · Restaurant & Café",
     image: "/images/art-directed/restaurant.webp",
-    alt: "An art-directed restaurant-dining visual for an example website concept.",
+    alt: "A restaurant-dining visual for a restaurant and café website concept build.",
+    href: "/restaurant-websites-south-africa/",
   },
   {
     title: "Product catalogue",
-    category: "Online-shop concept",
+    category: "Concept Build · Online Shop",
     image: "/images/art-directed/online-shop.webp",
-    alt: "A homeware catalogue shown on a tablet for an example online-shop concept.",
+    alt: "A homeware catalogue shown on a tablet for a small online-shop concept build.",
+    href: "/small-business-ecommerce-south-africa/",
   },
   {
     title: "Practice information",
-    category: "Professional-services concept",
+    category: "Concept Build · Bookings & Appointments",
     image: "/images/art-directed/clinic-practice.webp",
-    alt: "A calm consultation room for an example professional-practice website concept.",
+    alt: "A consultation room for a bookings and appointments website concept build.",
+    href: "/bookings-appointments-websites-south-africa/",
   },
 ];
+
+const professionalServiceJsonLd = {
+  "@context": "https://schema.org",
+  "@type": "ProfessionalService",
+  "@id": "https://straightupdigital.co.za/#business",
+  name: site.name,
+  url: "https://straightupdigital.co.za/",
+  telephone: contact.phoneInternational,
+  email: contact.email,
+  priceRange: "R1500 - R7500",
+  founder: { "@type": "Person", name: ownerSupplied.founderName },
+  areaServed: [
+    { "@type": "City", name: "Port Alfred" },
+    { "@type": "AdministrativeArea", name: "Eastern Cape" },
+    { "@type": "Country", name: "South Africa" },
+  ],
+};
 ---
 
-<BaseLayout title="Small Business Websites & Free Audits | Straight Up Digital" description={description} keywords={keywords} canonicalPath="/">
+<BaseLayout title="Affordable Small Business Websites (From R1,500) & Free Audits | Straight Up Digital SA" description={description} keywords={keywords} canonicalPath="/" jsonLd={[professionalServiceJsonLd]}>
   <section class="home-hero" aria-labelledby="home-title">
     <div class="container home-hero__grid">
       <div class="home-hero__copy">
         <p class="home-hero__eyebrow">Websites and free audits for small businesses</p>
-        <h1 id="home-title"><span>Websites, email</span><span>and digital help</span><em>for small business.</em></h1>
+        <h1 id="home-title"><span>Websites, email </span><span>and digital help </span><em>for small business.</em></h1>
         <p class="home-hero__sub">Clear online basics, without the agency runaround.</p>
         <p class="home-hero__lede">
           We build fixed-price websites, set up business email on your own domain and sort out the online details that stop customers finding you. Not sure where to start? The audit is free.
         </p>
         <div class="home-hero__actions">
           <a class="btn btn--primary" href="/digital-audit#request">Request your free business audit <span aria-hidden="true">→</span></a>
-          <a class="btn btn--secondary" href="#products">See prices and plans <span aria-hidden="true">↘</span></a>
+          <a class="btn btn--secondary" href={buildWhatsAppUrl("my business")} target="_blank" rel="noopener noreferrer" data-track-event="whatsapp_click">Chat on WhatsApp <span aria-hidden="true">↗</span></a>
+          <a class="text-link" href="#products">See prices and plans <span aria-hidden="true">↘</span></a>
         </div>
         <div class="home-hero__proof" aria-label="Straight Up Digital at a glance">
           <span>Fixed-price websites from {zar(starterPrice)}</span>
@@ -289,21 +312,21 @@ const conceptCards = [
     <div class="container">
       <div class="home-section-head">
         <div>
-          <p class="kicker"><span>04</span> Example directions</p>
-          <h2 id="concepts-title">What your website could look like.</h2>
+          <p class="kicker"><span>04</span> Concept Builds &amp; Previews</p>
+          <h2 id="concepts-title">Concept builds shaped around how customers buy.</h2>
         </div>
-        <p>Example layouts to show what is possible. Yours is built around your business.</p>
+        <p>Purpose-built concept directions by industry—tailored to your brand, content and workflow when you commission a build.</p>
       </div>
       <div class="home-concept-grid">
         {conceptCards.map((card) => (
-          <article class="home-concept-card">
+          <a class="home-concept-card" href={card.href}>
             <div class="home-concept-card__preview">
-              <div class="home-concept-card__browser" aria-hidden="true"><i></i><i></i><i></i><span>Example layout</span></div>
+              <div class="home-concept-card__browser" aria-hidden="true"><i></i><i></i><i></i><span>Concept build</span></div>
               <img src={card.image} width="1080" height="720" alt={card.alt} loading="lazy" decoding="async" />
-              <span class="home-concept-card__label">Example</span>
+              <span class="home-concept-card__label">Concept build</span>
             </div>
-            <div class="home-concept-card__copy"><span>{card.category}</span><h3>{card.title}</h3><p>Example layout.</p></div>
-          </article>
+            <div class="home-concept-card__copy"><span>{card.category}</span><h3>{card.title}</h3><p>Explore niche scope &amp; FAQs ↗</p></div>
+          </a>
         ))}
       </div>
       <p class="home-inline-note">Browse the fixed-scope builds and specialist website options <a href="/services/website-design-and-development#website-packages">on the website packages page</a>.</p>
