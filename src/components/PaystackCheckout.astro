@@ -20,6 +20,7 @@ const { productId, label, recurring = false } = Astro.props;
       <label>Name<input name="name" autocomplete="name" required maxlength="240" /></label>
       <label>WhatsApp number<input name="whatsapp" type="tel" autocomplete="tel" required maxlength="40" placeholder="+27 82 123 4567" /></label>
       <label>Email<input name="email" type="email" autocomplete="email" required maxlength="254" /></label>
+      <label class="paystack-dialog__consent"><input name="consent_given" type="checkbox" value="yes" required /> <span>I agree that Straight Up Digital may use these details to process this payment and provide the selected service. Read the <a href="/privacy" target="_blank" rel="noopener noreferrer">privacy notice</a>.</span></label>
       <p class="paystack-dialog__error" data-paystack-error role="alert" hidden></p>
       <button class="btn btn--primary" type="submit" data-paystack-submit>Continue to Paystack</button>
     </form>
@@ -47,6 +48,7 @@ const { productId, label, recurring = false } = Astro.props;
           headers: { "Content-Type": "application/json", Accept: "application/json" },
           body: JSON.stringify({
             name: values.get("name"), whatsapp: values.get("whatsapp"), email: values.get("email"),
+            consent_given: values.get("consent_given") === "yes", consent_text_version: "checkout-v1",
             product_id: wrapper.dataset.productId,
           }),
         });

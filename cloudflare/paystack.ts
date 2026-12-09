@@ -51,6 +51,8 @@ export type PaidCustomerSyncInput = {
   productId: string;
   product: LiveCheckoutProduct;
   planCode?: string | null;
+  consentTextVersion?: string;
+  consentRecordedAt?: string;
 };
 
 interface TestProduct {
@@ -82,6 +84,8 @@ const livePlanCodes = {
   "retainer-active-growth-monthly": "PLN_1ory114ufg57dwm",
   "retainer-lead-builder-monthly": "PLN_7dnyctbeezptpva",
   "retainer-full-digital-desk-monthly": "PLN_w34mjgr1ec11r61",
+  "addon-extra-storage-monthly": "PLN_b7d1pqkggn0sp90",
+  "addon-extra-domain-annual": "PLN_gl5zas18zw4dl5o",
 } as const;
 
 /**
@@ -114,6 +118,8 @@ const recurringProducts: Record<string, LiveCheckoutProduct> = {
     const slug = retainer.name.toLowerCase().replaceAll(" ", "-");
     return [`retainer-${slug}-monthly`, { label: `${retainer.name} monthly support`, amountSubunit: retainer.priceZarPerMonth * 100, kind: "recurring", purchaseType: "recurring", planCode: livePlanCodes[`retainer-${slug}-monthly` as keyof typeof livePlanCodes], frequency: "monthly" }];
   })),
+  "addon-extra-storage-monthly": { label: "Extra 10 GB storage", amountSubunit: 60 * 100, kind: "recurring", purchaseType: "recurring", planCode: livePlanCodes["addon-extra-storage-monthly"], frequency: "monthly" },
+  "addon-extra-domain-annual": { label: "Additional domain extension", amountSubunit: 149 * 100, kind: "recurring", purchaseType: "recurring", planCode: livePlanCodes["addon-extra-domain-annual"], frequency: "annual" },
 };
 
 export const LIVE_CATALOGUE: Record<string, LiveCheckoutProduct> = {
@@ -129,6 +135,7 @@ export const LIVE_CATALOGUE: Record<string, LiveCheckoutProduct> = {
   ...Object.fromEntries(onceOffEdits.map((edit) => [`edit-${edit.slug}`, {
     label: edit.title, amountSubunit: edit.priceZar * 100, kind: "once_off", purchaseType: "once_off",
   }])),
+  "addon-email-migration": { label: "Email migration", amountSubunit: 450 * 100, kind: "once_off", purchaseType: "once_off" },
   ...addOnProducts,
   ...recurringProducts,
 };
@@ -158,7 +165,7 @@ export function parseCheckoutCustomer(body: Record<string, unknown>): { name: st
   const name = typeof body.name === "string" ? body.name.trim() : "";
   const whatsapp = typeof body.whatsapp === "string" ? body.whatsapp.trim() : "";
   const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
-  if (name.length < 2 || name.length > 240 || whatsapp.length > 40 || whatsapp.replace(/\D/gu, "").length < 7 || !validEmail(email)) {
+  if (body.consent_given !== true || name.length < 2 || name.length > 240 || whatsapp.length > 40 || whatsapp.replace(/\D/gu, "").length < 7 || !validEmail(email)) {
     throw new Error("Invalid checkout customer details");
   }
   return { name, whatsapp, email };
@@ -279,7 +286,7 @@ export async function handlePaystackInitialize(request: Request, env: Cloudflare
         metadata: {
           product_id: productId,
           app_environment: env.APP_ENV,
-          ...(liveProduct ? { customer_name: customer?.name, customer_whatsapp: customer?.whatsapp, purchase_type: liveProduct.purchaseType, frequency: liveProduct.frequency || "" } : {}),
+          ...(liveProduct ? { customer_name: customer?.name, customer_whatsapp: customer?.whatsapp, purchase_type: liveProduct.purchaseType, frequency: liveProduct.frequency || "", consent_given: true, consent_text_version: "checkout-v1" } : {}),
         },
       }),
       ...(signal ? { signal } : {}),
@@ -608,6 +615,9 @@ async function handleProductionMetricsWebhook(request: Request, env: CloudflareW
   const customer = isRecord(event.data.customer) ? event.data.customer : null;
   const productId = nestedString(metadata, "product_id") || "";
   const product = LIVE_CATALOGUE[productId];
+  if (!product || transaction.amount !== product.amountSubunit || (product.kind === "recurring" && planCode !== product.planCode) || (product.kind === "once_off" && planCode)) {
+    return jsonResponse({ ok: false, code: "catalogue_mismatch" }, 422);
+  }
   try {
     const stored = await deps.metrics.recordRevenue({ reference, planCode, amountSubunit: transaction.amount, currency: "ZAR", occurredAt: transaction.paidAt || occurredAt });
     if (deps.crm && product) {
@@ -615,7 +625,7 @@ async function handleProductionMetricsWebhook(request: Request, env: CloudflareW
       const whatsapp = nestedString(metadata, "customer_whatsapp") || nestedString(customer, "phone") || "";
       const email = nestedString(customer, "email") || "";
       if (!name || !whatsapp || !validEmail(email)) throw new Error("verified_payment_customer_details_missing");
-      await deps.crm({ name, whatsapp, email, reference, amountSubunit: transaction.amount, currency: "ZAR", paidAt: transaction.paidAt || occurredAt, productId, product, planCode });
+      await deps.crm({ name, whatsapp, email, reference, amountSubunit: transaction.amount, currency: "ZAR", paidAt: transaction.paidAt || occurredAt, productId, product, planCode, consentTextVersion: nestedString(metadata, "consent_text_version") || "checkout-v1", consentRecordedAt: transaction.paidAt || occurredAt });
     }
     console.log(JSON.stringify({ event: "paystack_revenue_recorded", entry_point: "paystack_webhook", reference, duplicate: stored === "duplicate", amount_subunit: transaction.amount, plan_code: planCode }));
     return jsonResponse({ ok: true, duplicate: stored === "duplicate" });

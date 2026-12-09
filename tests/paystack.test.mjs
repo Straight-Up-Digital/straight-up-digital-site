@@ -429,3 +429,44 @@ test("production webhook records only a verified Live charge and sends customer 
   assert.equal(calls[0].productId, "edit-quick-update");
   assert.equal(calls[0].whatsapp, "+27 82 123 4567");
 });
+
+test("production checkout requires explicit privacy consent before collecting customer data", async () => {
+  const liveKey = ["sk", "live", "synthetic0123456789abcdef"].join("_");
+  const response = await handlePaystackInitialize(jsonRequest("https://test.example/api/paystack/initialize", {
+    name: "Ada Lovelace", whatsapp: "+27 82 123 4567", email: "ada@example.co.za",
+    product_id: "edit-quick-update",
+  }), { APP_ENV: "production", PAYSTACK_SECRET_KEY: liveKey }, {
+    fetcher: async () => { throw new Error("must_not_call"); },
+  });
+  assert.equal(response.status, 422);
+  assert.deepEqual(await response.json(), { ok: false, code: "invalid_checkout_customer" });
+});
+
+test("production webhook rejects verified charges that do not match the server catalogue", async () => {
+  const liveKey = ["sk", "live", "synthetic0123456789abcdef"].join("_");
+  const env = { APP_ENV: "production", PAYSTACK_SECRET_KEY: liveKey };
+  const cases = [
+    { product_id: "edit-quick-update", amount: 1_500_000, plan_code: undefined },
+    { product_id: "hosting-business-pro-monthly", amount: 1_750_000, plan_code: "PLN_wrong" },
+  ];
+  for (const mismatch of cases) {
+    const reference = `sud-live-mismatch-${mismatch.product_id}`;
+    const metrics = new MemoryMetricsStore();
+    const body = JSON.stringify({ event: "charge.success", data: {
+      reference,
+      metadata: { product_id: mismatch.product_id, customer_name: "Ada Lovelace", customer_whatsapp: "+27 82 123 4567" },
+      ...(mismatch.plan_code ? { plan: { plan_code: mismatch.plan_code } } : {}),
+      customer: { email: "ada@example.co.za" },
+    } });
+    const response = await handlePaystackWebhook(webhookRequest(body, legacySignature(body, liveKey)), env, {
+      metrics,
+      crm: async () => { throw new Error("must_not_call"); },
+      fetcher: async () => Response.json({ status: true, data: {
+        reference, domain: "live", status: "success", amount: mismatch.amount, currency: "ZAR", paid_at: new Date(now).toISOString(),
+      } }),
+    });
+    assert.equal(response.status, 422);
+    assert.deepEqual(await response.json(), { ok: false, code: "catalogue_mismatch" });
+    assert.equal(metrics.charges.size, 0);
+  }
+});

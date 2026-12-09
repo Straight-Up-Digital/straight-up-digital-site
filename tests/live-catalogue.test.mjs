@@ -60,6 +60,19 @@ test("catalogue keeps enquiry-only payment boundaries", () => {
   assert.match(enquiry, /\[`bundle-build-\$\{bundle\.slug\}`/);
 });
 
+test("live Paystack add-on plan codes are configured", () => {
+  const paystack = file("cloudflare/paystack.ts");
+  const pricing = file("src/data/pricing.ts");
+  const page = file("src/pages/pricing.astro");
+  assert.match(paystack, /addon-email-migration/);
+  assert.match(paystack, /"addon-extra-storage-monthly":\s*"PLN_b7d1pqkggn0sp90"/);
+  assert.match(paystack, /"addon-extra-domain-annual":\s*"PLN_gl5zas18zw4dl5o"/);
+  assert.match(pricing, /productId: "addon-email-migration"/);
+  assert.match(pricing, /productId: "addon-extra-storage-monthly"/);
+  assert.match(pricing, /productId: "addon-extra-domain-annual"/);
+  assert.match(page, /<PaystackCheckout productId=\{item\.productId\}/);
+});
+
 test("every add-on button on the pricing page matches the live catalogue", async () => {
   const { hostingAddOns } = await import("../src/data/pricing.ts");
   const { LIVE_CATALOGUE } = await import("../cloudflare/paystack.ts");
