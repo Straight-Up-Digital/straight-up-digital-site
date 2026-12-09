@@ -136,7 +136,7 @@
     content.innerHTML = `
       ${state.flash ? `<div class="banner" role="status">${esc(state.flash)}</div>` : ''}
       <section class="card"><div class="row-between"><h2>Leads</h2><div class="actions">
-        ${isOwner() ? '<button type="button" data-add-toggle>Add a lead</button><button type="button" data-export class="ghost">Export CSV</button><button type="button" data-optout-open class="ghost">Opt-out list</button>' : ''}
+        ${isOwner() ? '<button type="button" data-add-toggle>Add a lead</button><button type="button" data-export class="ghost">Export CSV</button><button type="button" data-optout-open class="ghost">Opt-out list</button><button type="button" data-dups-open class="ghost">Duplicates</button><button type="button" data-insights-open class="ghost">By town and sector</button>' : ''}
         <button type="button" data-reload class="ghost">Refresh</button></div></div>
         <p class="muted" data-load-status aria-live="polite">${state.error ? '' : state.loading ? `Loaded ${state.contacts.length} so far...` : `${s.total} leads${s.dnc ? ', ' + s.dnc + ' do not contact' : ''}${s.noInfo ? ', ' + s.noInfo + ' with no phone or email' : ''}`}</p>
         ${state.error ? `<p class="error">${esc(state.error)}</p>` : ''}
@@ -219,6 +219,32 @@
           <label>Reason<select name="reason"><option value="compliance_list">Do-not-contact list</option><option value="opted_out">Asked to stop</option><option value="complaint">Complaint</option><option value="wrong_number">Wrong number</option></select></label>
           <p class="error" data-optout-msg aria-live="polite"></p><button type="submit">Add to list</button></form></section>
       <section class="card"><h3>Recent entries</h3>${rows ? `<div class="tablewrap"><table><thead><tr><th>Type</th><th>Reason</th><th>Added</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="muted">Nothing on the list yet.</p>'}</section>`;
+  }
+
+  // ---------- duplicates (read only) and town/sector insights ----------
+  const normPhone = v => { const d = String(v || '').replace(/\D/g, ''); return d.length >= 9 ? d.slice(-9) : ''; };
+  const normName = v => String(v || '').toLowerCase().replace(/\b(pty|ltd|cc|the|and|&)\b/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim();
+  function openDuplicates() {
+    state.view = 'dups';
+    const groups = [];
+    for (const [label, keyOf] of [['Same phone number', c => normPhone(c.phone)], ['Same email', c => String(c.email || '').trim().toLowerCase()], ['Same business name and town', c => { const n = normName(c.business_name); return n.length >= 4 ? n + '|' + String(c.town || '').toLowerCase() : ''; }]]) {
+      const map = new Map();
+      for (const c of state.contacts) { const k = keyOf(c); if (k) { if (!map.has(k)) map.set(k, []); map.get(k).push(c); } }
+      for (const list of map.values()) if (list.length > 1) groups.push({ label, list });
+    }
+    const html = groups.slice(0, 100).map(g => `<section class="card"><h3>${esc(g.label)} (${g.list.length})</h3><ul class="todo">${g.list.map(c => `<li><div><strong>${esc(c.business_name)}</strong><span class="muted">${esc(c.phone || '')} ${esc(c.email || '')} · ${esc(label(STAGES, c.pipeline_stage))}${c.assigned_user_id ? ' · assigned' : ''}</span></div><div><button type="button" data-open="${esc(c.id)}">Open</button></div></li>`).join('')}</ul></section>`).join('');
+    content.innerHTML = `<p><button type="button" class="ghost" data-optout-back>Back to leads</button></p>
+      <section class="card"><h2>Possible duplicates</h2><p class="muted">${groups.length} group${groups.length === 1 ? '' : 's'} found among ${state.contacts.length} leads. This only lists them. Open each one and keep the lead with the most history, then mark the other do not contact or lost. Never delete a lead that has payments.</p></section>${html}`;
+  }
+  function openInsights() {
+    state.view = 'insights';
+    const tally = keyFn => {
+      const m = new Map();
+      for (const c of state.contacts) { const k = keyFn(c) || 'Unknown'; if (!m.has(k)) m.set(k, { n: 0, contacted: 0, quoted: 0, won: 0, value: 0 }); const r = m.get(k); r.n++; if (c.pipeline_stage !== 'new') r.contacted++; if (['quoted', 'accepted', 'live'].includes(c.pipeline_stage)) r.quoted++; if (['accepted', 'live'].includes(c.pipeline_stage)) { r.won++; r.value += Number(c.quote_amount_cents || 0); } }
+      return [...m.entries()].sort((a, b) => b[1].n - a[1].n).slice(0, 40);
+    };
+    const table = (title, rows) => `<section class="card"><h3>${esc(title)}</h3><div class="tablewrap"><table><thead><tr><th>${esc(title.replace('By ', ''))}</th><th>Leads</th><th>Contacted</th><th>Quoted or won</th><th>Won</th><th>Won value</th></tr></thead><tbody>${rows.map(([k, r]) => `<tr><td>${esc(k)}</td><td>${r.n}</td><td>${r.contacted}</td><td>${r.quoted}</td><td>${r.won}</td><td>${r.value ? esc(money(r.value)) : ''}</td></tr>`).join('')}</tbody></table></div></section>`;
+    content.innerHTML = `<p><button type="button" class="ghost" data-optout-back>Back to leads</button></p>${table('By town', tally(c => (c.town || '').trim()))}${table('By sector', tally(c => (c.sector || '').trim()))}`;
   }
 
   // ---------- profile view ----------
@@ -456,6 +482,8 @@
       return;
     }
     if (t.matches('[data-optout-open]')) { await openOptOut(); return; }
+    if (t.matches('[data-dups-open]')) { openDuplicates(); return; }
+    if (t.matches('[data-insights-open]')) { openInsights(); return; }
     if (t.matches('[data-optout-back]')) { state.view = null; renderList(); return; }
     if (t.matches('[data-optout-del]')) {
       try { await window.api(`/admin/suppression/${encodeURIComponent(t.dataset.optoutDel)}`, { method: 'DELETE' }); await openOptOut(); } catch (e) { const el = content.querySelector('[data-optout-msg]'); if (el) el.textContent = e instanceof Error ? e.message : 'Could not remove.'; }
