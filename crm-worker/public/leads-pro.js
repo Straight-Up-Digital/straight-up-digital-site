@@ -115,6 +115,9 @@
         <select data-bulk-stage><option value="">Set stage...</option>${opt(STAGES, '')}</select>
         <input type="date" data-bulk-follow aria-label="Follow-up date">
         <button type="button" data-bulk-apply>Apply</button>
+        ${isOwner() && state.team && state.team.length ? `<select data-bulk-rep aria-label="Representative"><option value="">Assign to...</option>${state.team.map(u => `<option value="${esc(u.id)}">${esc(u.full_name)}</option>`).join('')}</select>
+        <select data-bulk-tier aria-label="Lead tier"><option value="tier1">Tier 1</option><option value="tier2">Tier 2</option></select>
+        <button type="button" data-bulk-assign>Assign</button>` : ''}
         <button type="button" data-bulk-dnc class="ghost">Mark do not contact</button>
         <button type="button" data-bulk-clear class="ghost">Clear</button>
         <span class="muted" data-bulk-msg aria-live="polite"></span></div>` : '';
@@ -268,7 +271,18 @@
             <label>Stage<select name="pipeline_stage">${stageOpts}</select></label>
             <label>Status<select name="lead_status">${statusOpts}</select></label>
             <label>Next follow-up<input type="date" name="next_follow_up_date" value="${esc(c.next_follow_up_date || '')}"></label>
+            <label>Quote given (R)<input type="number" name="quote_rand" min="0" max="1000000" step="1" inputmode="numeric" value="${c.quote_amount_cents ? Math.round(c.quote_amount_cents / 100) : ''}"></label>
             <p class="error" data-pipe-error aria-live="polite"></p><p class="muted" data-pipe-ok aria-live="polite"></p><button type="submit">Save</button></form></section>
+          <section class="card"><h3>Contact details</h3><form data-details-form>
+            <label>Business name<input name="businessName" maxlength="120" required value="${esc(c.business_name || '')}"></label>
+            <label>First name<input name="firstName" maxlength="120" value="${esc(c.first_name || '')}"></label>
+            <label>Surname<input name="surname" maxlength="120" value="${esc(c.surname || '')}"></label>
+            <label>WhatsApp / phone<input name="phone" type="tel" maxlength="40" value="${esc(c.phone || '')}"></label>
+            <label>Email<input name="email" type="email" maxlength="254" value="${esc(c.email || '')}"></label>
+            <label>Website<input name="websiteUrl" maxlength="300" value="${esc(c.website_url || '')}"></label>
+            <label>Town<input name="town" maxlength="120" value="${esc(c.town || '')}"></label>
+            <label>Sector<input name="sector" maxlength="120" value="${esc(c.sector || '')}"></label>
+            <p class="error" data-details-error aria-live="polite"></p><p class="muted" data-details-ok aria-live="polite"></p><button type="submit">Save details</button></form></section>
           <section class="card"><h3>Notes</h3><form data-notes-form><textarea name="notes" maxlength="5000" rows="7">${esc(c.notes || '')}</textarea>
             <p class="error" data-notes-error aria-live="polite"></p><p class="muted" data-notes-ok aria-live="polite"></p><button type="submit">Save notes</button></form></section>
           ${rep}
@@ -397,6 +411,14 @@
       const n = exportCsv(); delete t.dataset.confirm; t.textContent = `Exported ${n}`; return;
     }
     if (t.matches('[data-bulk-apply]')) { await bulkApply('set'); return; }
+    if (t.matches('[data-bulk-assign]')) {
+      const rep = content.querySelector('[data-bulk-rep]').value, tier = content.querySelector('[data-bulk-tier]').value, msg = content.querySelector('[data-bulk-msg]');
+      if (!rep) { msg.textContent = 'Choose a representative first.'; return; }
+      const ids = [...state.selected]; msg.textContent = `Assigning ${ids.length}...`;
+      content.querySelectorAll('[data-bulkbar] button').forEach(b => { b.disabled = true; });
+      const res = await mapLimit(ids, 4, async id => { const r = await window.api(`/admin/contacts/${encodeURIComponent(id)}/assign`, { method: 'POST', body: JSON.stringify({ userId: rep, leadSourceTier: tier, reason: 'owner_review' }) }); const c = state.contacts.find(x => x.id === id); if (c) applyLocal(c, { assigned_user_id: (r && r.assignedUserId) || rep, lead_source_tier: tier }); });
+      state.selected.clear(); state.flash = `${res.ok} assigned${res.failed ? `, ${res.failed} failed (${res.lastError})` : ''}.`; renderList(); return;
+    }
     if (t.matches('[data-bulk-dnc]')) {
       if (t.dataset.confirm !== 'yes') { t.dataset.confirm = 'yes'; t.textContent = `Click again to mark ${state.selected.size} do not contact`; return; }
       await bulkApply('dnc'); return;
@@ -447,9 +469,19 @@
     } else if (form.matches('[data-pipe-form]')) {
       ev.preventDefault(); submit.disabled = true;
       const c = state.contacts.find(x => x.id === state.view);
-      const body = { pipeline_stage: get('pipeline_stage'), lead_status: get('lead_status'), next_follow_up_date: get('next_follow_up_date') };
+      const body = { pipeline_stage: get('pipeline_stage'), lead_status: get('lead_status'), next_follow_up_date: get('next_follow_up_date'), quote_amount_cents: Math.round(Math.max(0, Number(get('quote_rand')) || 0) * 100) };
       form.querySelector('[data-pipe-error]').textContent = '';
       try { await patchContact(c.id, body); applyLocal(c, body); form.querySelector('[data-pipe-ok]').textContent = 'Saved.'; submit.disabled = false; if (dnc(c)) await openProfile(c.id); } catch (e) { fail('[data-pipe-error]', e, 'Could not save.'); }
+    } else if (form.matches('[data-details-form]')) {
+      ev.preventDefault(); submit.disabled = true;
+      const c = state.contacts.find(x => x.id === state.view);
+      const body = {}; for (const k of ['businessName', 'firstName', 'surname', 'phone', 'email', 'websiteUrl', 'town', 'sector']) body[k] = get(k).trim();
+      form.querySelector('[data-details-error]').textContent = ''; form.querySelector('[data-details-ok]').textContent = '';
+      try {
+        await patchContact(c.id, body);
+        applyLocal(c, { business_name: body.businessName, first_name: body.firstName, surname: body.surname, phone: body.phone, email: body.email, website_url: body.websiteUrl, town: body.town, sector: body.sector });
+        form.querySelector('[data-details-ok]').textContent = 'Saved.'; submit.disabled = false;
+      } catch (e) { fail('[data-details-error]', e, 'Could not save details.'); }
     } else if (form.matches('[data-notes-form]')) {
       ev.preventDefault(); submit.disabled = true;
       const c = state.contacts.find(x => x.id === state.view);
@@ -488,6 +520,7 @@
   window.renderLeadsPro = async () => {
     content.dataset.leadsPro = 'on';
     state.view = null;
+    await ensureTeam();
     renderList();
     await loadAll(false);
   };

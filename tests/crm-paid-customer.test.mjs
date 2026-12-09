@@ -68,3 +68,38 @@ test("a recurring add-on is stored as item type other, which the recurring table
   assert.ok(item, "recurring item written");
   assert.ok(item.values.includes("other"));
 });
+
+test("every sellable product maps to a commission line, and an assigned rep's customer gets it on the payment", async () => {
+  const { commissionForProduct } = await import("../cloudflare/commission-map.ts");
+  for (const id of Object.keys(LIVE_CATALOGUE)) assert.ok(commissionForProduct(id), `${id} has no commission line`);
+  assert.equal(commissionForProduct("website-five-page-business-deposit").item, "once_off");
+  assert.equal(commissionForProduct("hosting-business-pro-monthly").item, "monthly_hosting_first");
+  assert.equal(commissionForProduct("hosting-business-pro-annual").item, "annual_hosting");
+  assert.equal(commissionForProduct("retainer-basic-care-monthly").item, "retainer_trail");
+  const bundleId = Object.keys(LIVE_CATALOGUE).find((id) => id.startsWith("bundle-build-"));
+  const bundle = commissionForProduct(bundleId);
+  assert.ok(bundle.bundleBuildListCents > 0 && bundle.bundleAnnualHostingListCents > 0);
+  assert.equal(commissionForProduct("something-unknown"), null);
+});
+
+test("a customer with no rep never gets a commission line", async () => {
+  const db = fakeDb(null);
+  await syncPaidCustomerToCrm(env(db), input("hosting-business-pro-annual", { amountSubunit: LIVE_CATALOGUE["hosting-business-pro-annual"].amountSubunit, planCode: LIVE_CATALOGUE["hosting-business-pro-annual"].planCode }));
+  const payment = db.batches[0].find((s) => /INTO crm_payments/u.test(s.sql));
+  assert.ok(payment.values.includes("") && !payment.values.includes("annual_hosting"));
+});
+
+test("a rep's existing lead who pays online gets the right commission line, rep, tier and bundle split", async () => {
+  const base = fakeDb("existing-contact");
+  const prepare = base.prepare.bind(base);
+  base.prepare = (sql) => {
+    const st = prepare(sql);
+    if (/FROM crm_contacts WHERE tenant_id=\? AND id=\?/u.test(sql)) st.first = async () => ({ assigned_user_id: "rep-1", lead_source_tier: "tier1", source: "google_maps" });
+    return st;
+  };
+  const bundleId = Object.keys(LIVE_CATALOGUE).find((id) => id.startsWith("bundle-build-"));
+  await syncPaidCustomerToCrm(env(base), input(bundleId, { amountSubunit: LIVE_CATALOGUE[bundleId].amountSubunit }));
+  const payment = base.batches[0].find((s) => /INTO crm_payments/u.test(s.sql));
+  assert.ok(payment.values.includes("once_off") && payment.values.includes("rep-1") && payment.values.includes("tier1") && payment.values.includes("google_maps"));
+  assert.ok(payment.values.some((v) => typeof v === "number" && v > 0 && v !== LIVE_CATALOGUE[bundleId].amountSubunit), "bundle list split present");
+});

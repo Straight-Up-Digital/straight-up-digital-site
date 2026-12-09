@@ -493,3 +493,22 @@ test("production PII release gate blocks CRM workflows without touching D1 and p
   assert.deepEqual(await health.json(), { ok: true, env: "production" });
   assert.equal(db.calls.length, 0);
 });
+
+test("an assigned rep can correct contact details, and they stay inside the encrypted vault", async () => {
+  const { db, sessionToken, csrfToken } = await seed();
+  const response = await worker.fetch(writeRequest("/api/contacts/rep-contact", {
+    sessionToken, csrfToken, method: "PATCH", body: { businessName: "Corrected Plumbing", town: "Kenton-on-Sea", phone: "+27 82 555 0199" },
+  }), env(db));
+  assert.equal(response.status, 200, await response.clone().text());
+  const contactVault = db.vaultWrites.find(row => row[1] === "contact");
+  assert.ok(contactVault, "vault record rewritten");
+  assert.doesNotMatch(JSON.stringify(db.calls.map(call => call.sql + JSON.stringify(call.values || []))), /Corrected Plumbing|0199/u, "no plaintext in SQL");
+});
+
+test("contact detail edits reject a bad phone, a bad email and a blank business name", async () => {
+  const { db, sessionToken, csrfToken } = await seed();
+  for (const body of [{ phone: "123" }, { email: "not-an-email" }, { businessName: " " }]) {
+    const response = await worker.fetch(writeRequest("/api/contacts/rep-contact", { sessionToken, csrfToken, method: "PATCH", body }), env(db));
+    assert.equal(response.status, 400);
+  }
+});
