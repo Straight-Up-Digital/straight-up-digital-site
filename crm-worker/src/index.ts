@@ -5,6 +5,7 @@ import { migrationApi } from "./migration.ts";
 import { templatesApi } from "./templates.ts";
 import { auditApi } from "./audit.ts";
 import { sweepsApi } from "./sweeps.ts";
+import { suppressionApi, isSuppressed, suppressionStatements } from "./suppression.ts";
 import { decryptPii } from "./pii.ts";
 import {
   lookupIdentityCandidates,
@@ -514,6 +515,7 @@ async function createContact(request: Request, session: Session, env: Env): Prom
       || typeof source !== "string" || !["crm_manual", "website_inbound", "csv_import", "legacy_import"].includes(source)
       || !validIsoDateOrEmpty(nextFollowUpDate)) return err(400, "Choose valid lead status, pipeline stage, source, and follow-up date");
 
+  if (await isSuppressed(env, { email: pii.email, phone: pii.phone })) return err(409, "This person asked not to be contacted, so they cannot be added");
   const emailCandidates = pii.email ? await lookupIdentityCandidates(env, TENANT, "email", pii.email) : [];
   const phoneCandidates = pii.phone ? await lookupIdentityCandidates(env, TENANT, "phone", pii.phone) : [];
   for (const [kind, candidates] of [["email", emailCandidates], ["phone", phoneCandidates]] as const) {
@@ -549,6 +551,22 @@ async function createContact(request: Request, session: Session, env: Env): Prom
     throw error;
   }
   return reply({ ok: true, contactId: id }, 201);
+}
+async function optOutContact(session: Session, env: Env, contactId: string): Promise<Response> {
+  const db = env.CRM_DB;
+  if (!await contactIsVisible(session, db, contactId)) return err(404, "Contact not found");
+  const pii = await loadContactPii(db, env, contactId);
+  const now = new Date().toISOString();
+  const statements = [
+    db.prepare("UPDATE crm_contacts SET lead_status='do_not_contact',next_follow_up_date='',updated_at=? WHERE tenant_id=? AND id=?").bind(now, TENANT, contactId),
+    ...await suppressionStatements(env, { email: pii.email, phone: pii.phone }, "opted_out", now),
+    db.prepare(`INSERT INTO crm_audit_events (tenant_id,id,actor_user_id,action,entity_type,entity_id,created_at,metadata_json)
+      SELECT ?,?,?,'contact.opted_out','contact',?,?,'{}' WHERE EXISTS (SELECT 1 FROM crm_contacts WHERE tenant_id=? AND id=?)`)
+      .bind(TENANT, crypto.randomUUID(), session.user.id, contactId, now, TENANT, contactId),
+  ];
+  const results = await db.batch(statements);
+  if (results[0]?.meta?.changes !== 1) return err(404, "Contact not found");
+  return reply({ ok: true });
 }
 async function updateContact(request: Request, session: Session, env: Env, contactId: string): Promise<Response> {
   const db = env.CRM_DB;
@@ -709,6 +727,10 @@ async function route(request: Request, env: Env): Promise<Response> {
   if (auditResponse) return auditResponse;
   const sweepsResponse = await sweepsApi(request, path, method, session, env);
   if (sweepsResponse) return sweepsResponse;
+  const suppressionResponse = await suppressionApi(request, path, method, session, env);
+  if (suppressionResponse) return suppressionResponse;
+  const optOutMatch = path.match(/^\/api\/contacts\/([A-Za-z0-9_-]{1,128})\/opt-out$/u);
+  if (optOutMatch && method === "POST") return optOutContact(session, env, optOutMatch[1]);
   const contactAssignmentMatch = path.match(/^\/api\/admin\/contacts\/([A-Za-z0-9_-]{1,128})\/assign$/u);
   if (contactAssignmentMatch && method === "POST") return assignContact(request, session, env, contactAssignmentMatch[1]);
   if (path === "/api/admin/users/reset" && method === "POST") {

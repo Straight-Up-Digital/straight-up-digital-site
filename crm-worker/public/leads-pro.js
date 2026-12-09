@@ -22,7 +22,7 @@
   };
   const fmtDate = s => (s || '').slice(0, 10);
 
-  const state = { contacts: [], loaded: false, loading: false, nextCursor: null, error: '', f: { q: '', stage: '', status: '', source: '', has: '', sort: 'updated' }, page: 0, selected: new Set(), view: null, templates: null, team: null, flash: '' };
+  const state = { contacts: [], loaded: false, loading: false, nextCursor: null, error: '', f: { q: '', stage: '', status: '', source: '', town: '', has: '', sort: 'updated' }, page: 0, selected: new Set(), view: null, templates: null, team: null, flash: '' };
   const hay = new WeakMap();
   const haystack = c => {
     let h = hay.get(c);
@@ -65,6 +65,8 @@
       if (f.has === 'email' && !c.email) return false;
       if (f.has === 'website' && !c.website_url) return false;
       if (f.has === 'nosite' && c.website_url) return false;
+      if (f.has === 'fresh' && !(c.lead_status === 'new' && c.pipeline_stage === 'new')) return false;
+      if (f.town && (c.town || '') !== f.town) return false;
       if (f.has === 'due' && !(c.next_follow_up_date && c.next_follow_up_date <= sast() && !['lost', 'live'].includes(c.pipeline_stage) && !dnc(c))) return false;
       if (q) { const h = haystack(c); if (!h.includes(q) && !(qd.length >= 4 && h.includes(qd))) return false; }
       return true;
@@ -105,10 +107,11 @@
     if (state.page >= pages) state.page = pages - 1;
     const slice = rows.slice(state.page * PAGE, state.page * PAGE + PAGE);
     const sources = [...new Set(state.contacts.map(c => c.source).filter(Boolean))].sort();
+    const towns = [...new Set(state.contacts.map(c => (c.town || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'en'));
     const f = state.f;
     const opt = (list, cur) => list.map(([k, l]) => `<option value="${esc(k)}"${k === cur ? ' selected' : ''}>${esc(l)}</option>`).join('');
     const stageButtons = STAGES.map(([k, l]) => `<button type="button" class="stage-btn${f.stage === k ? ' on' : ''}" data-stage-filter="${k}"><span>${s.stages[k]}</span>${l}</button>`).join('');
-    const dueHtml = s.due.slice(0, 8).map(c => `<li><div><strong>${esc(c.business_name)}</strong><span class="muted">${esc(personName(c))}${c.town ? ' · ' + esc(c.town) : ''}</span></div><div><span class="${c.next_follow_up_date < sast() ? 'error' : 'muted'}">${esc(c.next_follow_up_date)}</span> <button type="button" data-open="${esc(c.id)}">Open</button></div></li>`).join('');
+    const dueHtml = s.due.slice(0, 8).map(c => `<li><div><strong>${esc(c.business_name)}</strong><span class="muted">${esc(personName(c))}${c.town ? ' · ' + esc(c.town) : ''}</span></div><div><span class="${c.next_follow_up_date < sast() ? 'error' : 'muted'}">${esc(c.next_follow_up_date)}</span> <button type="button" data-open="${esc(c.id)}">Open</button> <button type="button" class="ghost" data-fu-done="${esc(c.id)}">Done</button> <button type="button" class="ghost" data-fu-snooze="${esc(c.id)}">Snooze 2 days</button></div></li>`).join('');
     const readyHtml = s.ready.slice(0, 8).map(c => `<li><div><strong>${esc(c.business_name)}</strong><span class="muted">${esc(c.town || c.sector || '')}${c.audit_score != null ? ' · score ' + esc(c.audit_score) : ''}</span></div><div><button type="button" data-open="${esc(c.id)}" data-compose="1">Message</button></div></li>`).join('');
     const bulk = state.selected.size ? `<div class="bulkbar" data-bulkbar>
         <strong>${state.selected.size} selected</strong>
@@ -133,7 +136,7 @@
     content.innerHTML = `
       ${state.flash ? `<div class="banner" role="status">${esc(state.flash)}</div>` : ''}
       <section class="card"><div class="row-between"><h2>Leads</h2><div class="actions">
-        ${isOwner() ? '<button type="button" data-add-toggle>Add a lead</button><button type="button" data-export class="ghost">Export CSV</button>' : ''}
+        ${isOwner() ? '<button type="button" data-add-toggle>Add a lead</button><button type="button" data-export class="ghost">Export CSV</button><button type="button" data-optout-open class="ghost">Opt-out list</button>' : ''}
         <button type="button" data-reload class="ghost">Refresh</button></div></div>
         <p class="muted" data-load-status aria-live="polite">${state.error ? '' : state.loading ? `Loaded ${state.contacts.length} so far...` : `${s.total} leads${s.dnc ? ', ' + s.dnc + ' do not contact' : ''}${s.noInfo ? ', ' + s.noInfo + ' with no phone or email' : ''}`}</p>
         ${state.error ? `<p class="error">${esc(state.error)}</p>` : ''}
@@ -149,7 +152,8 @@
           <label>Stage<select data-f="stage"><option value="">All</option>${opt(STAGES, f.stage)}</select></label>
           <label>Status<select data-f="status"><option value="">All</option>${opt(STATUSES, f.status)}</select></label>
           <label>Source<select data-f="source"><option value="">All</option>${sources.map(x => `<option value="${esc(x)}"${x === f.source ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select></label>
-          <label>Has<select data-f="has"><option value="">Anything</option>${opt([['phone', 'Phone'], ['email', 'Email'], ['website', 'Website'], ['nosite', 'No website'], ['due', 'Follow-up due']], f.has)}</select></label>
+          <label>Town<select data-f="town"><option value="">All</option>${towns.map(x => `<option value="${esc(x)}"${x === f.town ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select></label>
+          <label>Has<select data-f="has"><option value="">Anything</option>${opt([['phone', 'Phone'], ['email', 'Email'], ['website', 'Website'], ['nosite', 'No website'], ['due', 'Follow-up due'], ['fresh', 'Not contacted yet']], f.has)}</select></label>
           <label>Sort<select data-f="sort">${opt([['updated', 'Recently updated'], ['newest', 'Newest'], ['business', 'Business A to Z'], ['followup', 'Follow-up date'], ['score', 'Audit score, lowest first']], f.sort)}</select></label>
         </div>
         <p class="muted">${rows.length} match${rows.length === 1 ? '' : 'es'}.</p>
@@ -199,6 +203,22 @@
     if (state.team || !isOwner()) return state.team || [];
     try { state.team = ((await window.api('/users')).users || []).filter(u => u.role === 'consultant' && u.active === 1); } catch { state.team = []; }
     return state.team;
+  }
+
+  async function openOptOut(note = '') {
+    state.view = 'optout';
+    content.innerHTML = '<section class="card"><p class="muted">Loading the opt-out list...</p></section>';
+    let data = { total: 0, entries: [] };
+    try { data = await window.api('/admin/suppression'); } catch (e) { content.innerHTML = `<section class="card"><p class="error">${esc(e instanceof Error ? e.message : 'Could not load the list.')}</p><p><button type="button" class="ghost" data-optout-back>Back to leads</button></p></section>`; return; }
+    const rows = (data.entries || []).slice(0, 200).map(e => `<tr><td>${esc(e.identity_type)}</td><td>${esc(String(e.reason || '').replace(/_/g, ' '))}</td><td>${esc(fmtDate(e.created_at))}</td><td><button type="button" class="ghost" data-optout-del="${esc(e.id)}">Remove</button></td></tr>`).join('');
+    content.innerHTML = `<p><button type="button" class="ghost" data-optout-back>Back to leads</button></p>
+      <section class="card"><h2>Opt-out list</h2>
+        <p class="muted">Anyone on this list cannot be added as a lead and should never be messaged. Only scrambled codes are stored, never the email or number. ${esc(String(data.total))} on the list.</p>
+        ${note ? `<div class="banner" role="status">${esc(note)}</div>` : ''}
+        <form data-optout-form><label>Emails or phone numbers, one per line<textarea name="list" rows="6" maxlength="100000" placeholder="name@example.co.za&#10;082 123 4567"></textarea></label>
+          <label>Reason<select name="reason"><option value="compliance_list">Do-not-contact list</option><option value="opted_out">Asked to stop</option><option value="complaint">Complaint</option><option value="wrong_number">Wrong number</option></select></label>
+          <p class="error" data-optout-msg aria-live="polite"></p><button type="submit">Add to list</button></form></section>
+      <section class="card"><h3>Recent entries</h3>${rows ? `<div class="tablewrap"><table><thead><tr><th>Type</th><th>Reason</th><th>Added</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="muted">Nothing on the list yet.</p>'}</section>`;
   }
 
   // ---------- profile view ----------
@@ -272,7 +292,8 @@
             <label>Status<select name="lead_status">${statusOpts}</select></label>
             <label>Next follow-up<input type="date" name="next_follow_up_date" value="${esc(c.next_follow_up_date || '')}"></label>
             <label>Quote given (R)<input type="number" name="quote_rand" min="0" max="1000000" step="1" inputmode="numeric" value="${c.quote_amount_cents ? Math.round(c.quote_amount_cents / 100) : ''}"></label>
-            <p class="error" data-pipe-error aria-live="polite"></p><p class="muted" data-pipe-ok aria-live="polite"></p><button type="submit">Save</button></form></section>
+            <p class="error" data-pipe-error aria-live="polite"></p><p class="muted" data-pipe-ok aria-live="polite"></p><button type="submit">Save</button></form>
+            <p><button type="button" class="ghost" data-optout-contact="${esc(c.id)}">They asked to stop: opt out permanently</button></p><p class="error" data-optout-error aria-live="polite"></p></section>
           <section class="card"><h3>Contact details</h3><form data-details-form>
             <label>Business name<input name="businessName" maxlength="120" required value="${esc(c.business_name || '')}"></label>
             <label>First name<input name="firstName" maxlength="120" value="${esc(c.first_name || '')}"></label>
@@ -310,6 +331,13 @@
     };
     tplSel.addEventListener('change', () => refreshDraft(true));
     content.querySelector('[data-finding]').addEventListener('input', () => refreshDraft(false));
+    if (c.audit_score != null && !dnc(c)) {
+      window.api(`/contacts/${encodeURIComponent(c.id)}/audits`).then(r => {
+        const pitch = r && r.audits && r.audits[0] && r.audits[0].summary && r.audits[0].summary.pitch;
+        const box = content.querySelector('[data-finding]');
+        if (pitch && box && !box.value.trim() && state.view === c.id) { box.value = String(pitch).slice(0, 300); refreshDraft(false); }
+      }).catch(() => {});
+    }
     content.querySelector('[data-msg]').addEventListener('input', e => { delete e.target.dataset.raw; updateLinks(); });
     content.querySelector('[data-subject]').addEventListener('input', updateLinks);
     content.querySelector('[data-optout]').addEventListener('change', updateLinks);
@@ -365,9 +393,12 @@
       const update = {};
       if (c.pipeline_stage === 'new') update.pipeline_stage = 'contacted';
       if (c.lead_status === 'new') update.lead_status = 'contacted';
-      if (!c.next_follow_up_date) update.next_follow_up_date = sast(3);
+      let sends = 1;
+      try { sends = ((await window.api(`/activities?contactId=${encodeURIComponent(c.id)}`)).activities || []).filter(a => a.direction === 'outbound' && (a.event_type === 'message' || a.event_type === 'email')).length || 1; } catch { sends = 1; }
+      // Follow up 3 days after the first message, 7 days after the second, then stop after the third.
+      update.next_follow_up_date = sends <= 1 ? sast(3) : sends === 2 ? sast(7) : '';
       if (Object.keys(update).length) { await patchContact(c.id, update); applyLocal(c, update); }
-      state.flash = `Logged. ${c.business_name} is now ${label(STAGES, c.pipeline_stage)}${update.next_follow_up_date ? ', follow-up ' + update.next_follow_up_date : ''}.`;
+      state.flash = `Logged. ${c.business_name} is now ${label(STAGES, c.pipeline_stage)}${update.next_follow_up_date ? ', follow-up ' + update.next_follow_up_date : ', no more follow-ups (3 messages sent)'}.`;
       await openProfile(c.id);
       const note = content.querySelector('[data-pipe-ok]'); if (note) note.textContent = state.flash;
       state.flash = '';
@@ -409,6 +440,26 @@
     if (t.matches('[data-export]')) {
       if (t.dataset.confirm !== 'yes') { t.dataset.confirm = 'yes'; t.textContent = `Click again to download ${filtered().length} leads`; setTimeout(() => { if (t.isConnected) { delete t.dataset.confirm; t.textContent = 'Export CSV'; } }, 6000); return; }
       const n = exportCsv(); delete t.dataset.confirm; t.textContent = `Exported ${n}`; return;
+    }
+    if (t.matches('[data-fu-done],[data-fu-snooze]')) {
+      const id = t.dataset.fuDone || t.dataset.fuSnooze, c = state.contacts.find(x => x.id === id);
+      if (!c) return;
+      const update = { next_follow_up_date: t.dataset.fuDone ? '' : sast(2) };
+      t.disabled = true;
+      try { await patchContact(id, update); applyLocal(c, update); state.flash = t.dataset.fuDone ? `${c.business_name} marked done.` : `${c.business_name} snoozed to ${update.next_follow_up_date}.`; renderList(); } catch (e) { state.flash = e instanceof Error ? e.message : 'Could not update.'; renderList(); }
+      return;
+    }
+    if (t.matches('[data-optout-contact]')) {
+      if (t.dataset.confirm !== 'yes') { t.dataset.confirm = 'yes'; t.textContent = 'Click again to confirm: stop all contact with this person'; return; }
+      const c = state.contacts.find(x => x.id === t.dataset.optoutContact);
+      try { await window.api(`/contacts/${encodeURIComponent(t.dataset.optoutContact)}/opt-out`, { method: 'POST', body: '{}' }); if (c) applyLocal(c, { lead_status: 'do_not_contact', next_follow_up_date: '' }); state.flash = 'Opted out. They will not be added again.'; state.view = null; renderList(); } catch (e) { const el = content.querySelector('[data-optout-error]'); if (el) el.textContent = e instanceof Error ? e.message : 'Could not opt out.'; }
+      return;
+    }
+    if (t.matches('[data-optout-open]')) { await openOptOut(); return; }
+    if (t.matches('[data-optout-back]')) { state.view = null; renderList(); return; }
+    if (t.matches('[data-optout-del]')) {
+      try { await window.api(`/admin/suppression/${encodeURIComponent(t.dataset.optoutDel)}`, { method: 'DELETE' }); await openOptOut(); } catch (e) { const el = content.querySelector('[data-optout-msg]'); if (el) el.textContent = e instanceof Error ? e.message : 'Could not remove.'; }
+      return;
     }
     if (t.matches('[data-bulk-apply]')) { await bulkApply('set'); return; }
     if (t.matches('[data-bulk-assign]')) {
@@ -482,6 +533,13 @@
         applyLocal(c, { business_name: body.businessName, first_name: body.firstName, surname: body.surname, phone: body.phone, email: body.email, website_url: body.websiteUrl, town: body.town, sector: body.sector });
         form.querySelector('[data-details-ok]').textContent = 'Saved.'; submit.disabled = false;
       } catch (e) { fail('[data-details-error]', e, 'Could not save details.'); }
+    } else if (form.matches('[data-optout-form]')) {
+      ev.preventDefault(); submit.disabled = true;
+      const lines = get('list').split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+      const entries = lines.map(x => x.includes('@') ? { email: x, reason: get('reason') } : { phone: x, reason: get('reason') });
+      const msg = form.querySelector('[data-optout-msg]'); msg.textContent = '';
+      if (!entries.length) { msg.textContent = 'Paste at least one email or phone number.'; submit.disabled = false; return; }
+      try { for (let i = 0; i < entries.length; i += 200) await window.api('/admin/suppression', { method: 'POST', body: JSON.stringify({ entries: entries.slice(i, i + 200) }) }); await openOptOut(`${entries.length} added.`); } catch (e) { msg.textContent = e instanceof Error ? e.message : 'Could not add.'; submit.disabled = false; }
     } else if (form.matches('[data-notes-form]')) {
       ev.preventDefault(); submit.disabled = true;
       const c = state.contacts.find(x => x.id === state.view);
