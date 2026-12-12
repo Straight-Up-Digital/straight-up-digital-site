@@ -17,7 +17,8 @@
     const checks = Array.isArray(s.checks) ? s.checks : [];
     box.append(el('div', { class: 'row-between' },
       el('div', {}, el('strong', { text: `Score ${audit.score}/100` }), el('span', { class: 'muted', text: ` ${band(audit.score)} · ${audit.auditDate} · confidence ${audit.confidence}` })),
-      el('button', { type: 'button', class: 'ghost', 'data-print-audit': '1', text: 'Print report' })));
+      el('span', {}, el('button', { type: 'button', class: 'ghost', 'data-share-audit': '1', text: 'Client link' }), ' ', el('button', { type: 'button', class: 'ghost', 'data-print-audit': '1', text: 'Print report' }))),
+      el('p', { class: 'muted', 'data-share-out': '1', 'aria-live': 'polite' }));
     const problems = checks.filter(c => c.status === 'fail' || c.status === 'warn').sort((a, b) => (b.weight * (b.status === 'fail' ? 1 : 0.5)) - (a.weight * (a.status === 'fail' ? 1 : 0.5)));
     if (s.pitch) {
       box.append(el('p', { class: 'muted', text: `Suggested wording: "${s.pitch}"` }),
@@ -36,6 +37,17 @@
     const passed = checks.filter(c => c.status === 'pass').length;
     box.append(el('p', { class: 'muted', text: `${passed} of ${checks.length} checks passed.` }));
     box.querySelector('[data-print-audit]').addEventListener('click', () => printReport(audit, problems));
+    const out = box.querySelector('[data-share-out]');
+    box.querySelector('[data-share-audit]').addEventListener('click', async ev => {
+      const b = ev.currentTarget; b.disabled = true; out.textContent = 'Making a link...';
+      try {
+        const r = await window.api(`/contacts/${encodeURIComponent(audit.contactId)}/audits/${encodeURIComponent(audit.id)}/share`, { method: 'POST', body: '{}' });
+        out.replaceChildren(el('span', { text: 'Link ready (works for 30 days, no business name shown): ' }), el('input', { readonly: '', value: r.url, 'aria-label': 'Client report link', size: '38' }), ' ', el('button', { type: 'button', class: 'ghost', text: 'Copy' }));
+        out.querySelector('input').addEventListener('focus', e => e.target.select());
+        out.querySelector('button').addEventListener('click', async () => { try { await navigator.clipboard.writeText(r.url); out.querySelector('button').textContent = 'Copied'; } catch { out.querySelector('input').select(); } });
+      } catch (e) { out.textContent = e instanceof Error ? e.message : 'Could not make a link.'; }
+      b.disabled = false;
+    });
   }
 
   function printReport(audit, problems) {

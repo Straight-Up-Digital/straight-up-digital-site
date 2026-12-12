@@ -232,9 +232,9 @@
       for (const c of state.contacts) { const k = keyOf(c); if (k) { if (!map.has(k)) map.set(k, []); map.get(k).push(c); } }
       for (const list of map.values()) if (list.length > 1) groups.push({ label, list });
     }
-    const html = groups.slice(0, 100).map(g => `<section class="card"><h3>${esc(g.label)} (${g.list.length})</h3><ul class="todo">${g.list.map(c => `<li><div><strong>${esc(c.business_name)}</strong><span class="muted">${esc(c.phone || '')} ${esc(c.email || '')} · ${esc(label(STAGES, c.pipeline_stage))}${c.assigned_user_id ? ' · assigned' : ''}</span></div><div><button type="button" data-open="${esc(c.id)}">Open</button></div></li>`).join('')}</ul></section>`).join('');
+    const html = groups.slice(0, 100).map(g => `<section class="card"><h3>${esc(g.label)} (${g.list.length})</h3><ul class="todo">${g.list.map(c => `<li><div><strong>${esc(c.business_name)}</strong><span class="muted">${esc(c.phone || '')} ${esc(c.email || '')} · ${esc(label(STAGES, c.pipeline_stage))}${c.assigned_user_id ? ' · assigned' : ''}</span></div><div><button type="button" data-open="${esc(c.id)}">Open</button>${isOwner() ? ` <button type="button" class="ghost" data-merge-keep="${esc(c.id)}" data-merge-with="${esc(g.list.filter(o => o.id !== c.id).map(o => o.id).join(','))}">Keep this one, merge the rest into it</button>` : ''}</div></li>`).join('')}</ul></section>`).join('');
     content.innerHTML = `<p><button type="button" class="ghost" data-optout-back>Back to leads</button></p>
-      <section class="card"><h2>Possible duplicates</h2><p class="muted">${groups.length} group${groups.length === 1 ? '' : 's'} found among ${state.contacts.length} leads. This only lists them. Open each one and keep the lead with the most history, then mark the other do not contact or lost. Never delete a lead that has payments.</p></section>${html}`;
+      <section class="card"><h2>Possible duplicates</h2><p class="muted">${groups.length} group${groups.length === 1 ? '' : 's'} found among ${state.contacts.length} leads. This only lists them. Press 'Keep this one' on the lead you want to keep. Everything from the others (notes, activity, audits, payments, quotes) moves across and the extras are removed. This cannot be undone.</p></section>${html}`;
   }
   function openInsights() {
     state.view = 'insights';
@@ -329,6 +329,20 @@
             <label>Website<input name="websiteUrl" maxlength="300" value="${esc(c.website_url || '')}"></label>
             <label>Town<input name="town" maxlength="120" value="${esc(c.town || '')}"></label>
             <label>Sector<input name="sector" maxlength="120" value="${esc(c.sector || '')}"></label>
+            <details><summary>More details</summary>
+            <label>Retainer name<input name="x_retainerName" maxlength="120" value="${esc((c.extra || {}).retainerName || '')}"></label>
+            <label>Quote type<input name="x_quoteType" maxlength="60" value="${esc((c.extra || {}).quoteType || '')}" placeholder="e.g. once-off, monthly"></label>
+            <label>Categories<input name="x_categories" maxlength="200" value="${esc((c.extra || {}).categories || '')}"></label>
+            <label>Google rating (0 to 5)<input name="x_rating" type="number" min="0" max="5" step="0.1" value="${(c.extra || {}).rating ?? ''}"></label>
+            <label>Review count<input name="x_reviewCount" type="number" min="0" step="1" value="${(c.extra || {}).reviewCount ?? ''}"></label>
+            <label>Found via<input name="x_foundVia" maxlength="120" value="${esc((c.extra || {}).foundVia || '')}" placeholder="e.g. Google Maps, referral"></label>
+            <label>Facebook<input name="x_facebook" maxlength="200" value="${esc((c.extra || {}).facebook || '')}"></label>
+            <label>Instagram<input name="x_instagram" maxlength="200" value="${esc((c.extra || {}).instagram || '')}"></label>
+            <label>LinkedIn<input name="x_linkedin" maxlength="200" value="${esc((c.extra || {}).linkedin || '')}"></label>
+            <label>TikTok<input name="x_tiktok" maxlength="200" value="${esc((c.extra || {}).tiktok || '')}"></label>
+            <label class="inline"><input type="checkbox" name="x_detailsVerified"${(c.extra || {}).detailsVerified ? ' checked' : ''}> Details checked and correct</label>
+            <label class="inline"><input type="checkbox" name="x_outreachAllowed"${(c.extra || {}).outreachAllowed ? ' checked' : ''}> OK to reach out (permission confirmed)</label>
+            </details>
             <p class="error" data-details-error aria-live="polite"></p><p class="muted" data-details-ok aria-live="polite"></p><button type="submit">Save details</button></form></section>
           <section class="card"><h3>Notes</h3><form data-notes-form><textarea name="notes" maxlength="5000" rows="7">${esc(c.notes || '')}</textarea>
             <p class="error" data-notes-error aria-live="polite"></p><p class="muted" data-notes-ok aria-live="polite"></p><button type="submit">Save notes</button></form></section>
@@ -483,6 +497,14 @@
     }
     if (t.matches('[data-optout-open]')) { await openOptOut(); return; }
     if (t.matches('[data-dups-open]')) { openDuplicates(); return; }
+    if (t.matches('[data-merge-keep]')) {
+      const ids = String(t.dataset.mergeWith || '').split(',').filter(Boolean);
+      if (!ids.length || !window.confirm(`Merge ${ids.length} other lead${ids.length === 1 ? '' : 's'} into this one? This cannot be undone.`)) return;
+      t.disabled = true;
+      try { for (const other of ids) await window.api('/admin/contacts/merge', { method: 'POST', body: JSON.stringify({ keepId: t.dataset.mergeKeep, mergeId: other }) }); location.reload(); }
+      catch (e) { t.disabled = false; window.alert(e instanceof Error ? e.message : 'Could not merge.'); }
+      return;
+    }
     if (t.matches('[data-insights-open]')) { openInsights(); return; }
     if (t.matches('[data-optout-back]')) { state.view = null; renderList(); return; }
     if (t.matches('[data-optout-del]')) {
@@ -555,10 +577,16 @@
       ev.preventDefault(); submit.disabled = true;
       const c = state.contacts.find(x => x.id === state.view);
       const body = {}; for (const k of ['businessName', 'firstName', 'surname', 'phone', 'email', 'websiteUrl', 'town', 'sector']) body[k] = get(k).trim();
+      const extra = {};
+      for (const k of ['retainerName', 'quoteType', 'categories', 'foundVia', 'facebook', 'instagram', 'linkedin', 'tiktok']) extra[k] = get('x_' + k).trim();
+      extra.rating = get('x_rating') === '' ? null : Number(get('x_rating')); extra.reviewCount = get('x_reviewCount') === '' ? null : Number(get('x_reviewCount'));
+      extra.detailsVerified = Boolean(form.elements.x_detailsVerified?.checked); extra.outreachAllowed = Boolean(form.elements.x_outreachAllowed?.checked);
+      body.extra = extra;
       form.querySelector('[data-details-error]').textContent = ''; form.querySelector('[data-details-ok]').textContent = '';
       try {
         await patchContact(c.id, body);
-        applyLocal(c, { business_name: body.businessName, first_name: body.firstName, surname: body.surname, phone: body.phone, email: body.email, website_url: body.websiteUrl, town: body.town, sector: body.sector });
+        const nextExtra = {}; for (const [k, v] of Object.entries(extra)) if (v !== '' && v !== null && v !== false) nextExtra[k] = v;
+        applyLocal(c, { business_name: body.businessName, first_name: body.firstName, surname: body.surname, phone: body.phone, email: body.email, website_url: body.websiteUrl, town: body.town, sector: body.sector, extra: nextExtra });
         form.querySelector('[data-details-ok]').textContent = 'Saved.'; submit.disabled = false;
       } catch (e) { fail('[data-details-error]', e, 'Could not save details.'); }
     } else if (form.matches('[data-optout-form]')) {
@@ -609,5 +637,7 @@
     await ensureTeam();
     renderList();
     await loadAll(false);
+    let pending = ''; try { pending = sessionStorage.getItem('sud-open-lead') || ''; sessionStorage.removeItem('sud-open-lead'); } catch { /* ignore */ }
+    if (pending && state.contacts.some(x => x.id === pending)) await openProfile(pending);
   };
 })();

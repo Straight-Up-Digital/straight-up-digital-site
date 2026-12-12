@@ -203,7 +203,7 @@ test("owner imports a legacy contact encrypted, unassigned, and without inferred
   }), testEnv(db));
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), {
-    processed: 1, inserted: 1, alreadyPresent: 0, identityCollisionsPreservedUnindexed: 0, complete: true,
+    processed: 1, lockedAsOptedOut: 0, inserted: 1, alreadyPresent: 0, identityCollisionsPreservedUnindexed: 0, complete: true,
   });
 
   const id = "legacy_contacts_17";
@@ -236,7 +236,7 @@ test("legacy duplicates are preserved as separate contacts without identity inde
   }), testEnv(db));
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), {
-    processed: 2, inserted: 2, alreadyPresent: 0, identityCollisionsPreservedUnindexed: 4, complete: false,
+    processed: 2, lockedAsOptedOut: 0, inserted: 2, alreadyPresent: 0, identityCollisionsPreservedUnindexed: 4, complete: false,
   });
   assert.equal(db.contacts.size, 2);
   assert.equal(db.vault.size, 2);
@@ -259,7 +259,7 @@ test("imported identities that collide with cloud records are not merged or inde
   }), testEnv(db));
   assert.equal(duplicateResponse.status, 200);
   assert.deepEqual(await duplicateResponse.json(), {
-    processed: 1, inserted: 1, alreadyPresent: 0, identityCollisionsPreservedUnindexed: 2, complete: true,
+    processed: 1, lockedAsOptedOut: 0, inserted: 1, alreadyPresent: 0, identityCollisionsPreservedUnindexed: 2, complete: true,
   });
   assert.equal(db.contacts.size, 2);
   assert.equal(db.vault.size, 2);
@@ -316,7 +316,7 @@ test("reimport is idempotent and does not overwrite cloud-edited contact vault d
   const second = await worker.fetch(request({ sessionToken, csrfToken, body: { sourceSha256, expectedContactCount: 1, contacts: [row], complete: true } }), testEnv(db));
   assert.equal(second.status, 200);
   assert.deepEqual(await second.json(), {
-    processed: 1, inserted: 0, alreadyPresent: 1, identityCollisionsPreservedUnindexed: 0, complete: true,
+    processed: 1, lockedAsOptedOut: 0, inserted: 0, alreadyPresent: 1, identityCollisionsPreservedUnindexed: 0, complete: true,
   });
   assert.equal(db.vault.get(id).ciphertext, "cloud-edited-ciphertext");
   assert.equal(db.contacts.size, 1);

@@ -5,6 +5,7 @@ import { migrationApi } from "./migration.ts";
 import { templatesApi } from "./templates.ts";
 import { auditApi } from "./audit.ts";
 import { sweepsApi } from "./sweeps.ts";
+import { extrasApi, publicReportPage, sanitizeExtra } from "./extras.ts";
 import { suppressionApi, isSuppressed, suppressionStatements } from "./suppression.ts";
 import { decryptPii } from "./pii.ts";
 import {
@@ -42,6 +43,7 @@ type ContactPii = {
   websiteUrl: string;
   sector: string;
   notes: string;
+  extra?: Record<string, string | number | boolean>;
 };
 type ActivityPii = { summary: string; outcome: string };
 
@@ -366,7 +368,7 @@ async function listContacts(session: Session, env: Env, cursorToken: string | nu
     contacts.push({
       ...fields,
       business_name: pii.businessName, first_name: pii.firstName, surname: pii.surname, email: pii.email, phone: pii.phone,
-      location: pii.location, town: pii.town, website_url: pii.websiteUrl, sector: pii.sector, notes: pii.notes,
+      location: pii.location, town: pii.town, website_url: pii.websiteUrl, sector: pii.sector, notes: pii.notes, extra: pii.extra || {},
     });
   }
   const last = resultRows[CONTACT_PAGE_SIZE - 1];
@@ -485,7 +487,7 @@ async function createContact(request: Request, session: Session, env: Env): Prom
   if ("response" in parsed) return parsed.response;
   const body = parsed.data;
   const fields = ["businessName", "firstName", "surname", "email", "phone", "location", "town", "websiteUrl", "sector", "notes",
-    "leadStatus", "pipelineStage", "source", "nextFollowUpDate"];
+    "leadStatus", "pipelineStage", "source", "nextFollowUpDate", "extra"];
   if (Object.keys(body).some((key) => !fields.includes(key))) return err(400, "Unexpected contact fields");
   const pii: ContactPii = {
     businessName: typeof body.businessName === "string" ? body.businessName.trim() : "",
@@ -499,11 +501,16 @@ async function createContact(request: Request, session: Session, env: Env): Prom
     sector: typeof body.sector === "string" ? body.sector.trim() : "",
     notes: typeof body.notes === "string" ? body.notes.trim() : "",
   };
-  const limits: Record<keyof ContactPii, number> = {
+  if (body.extra !== undefined) {
+    const extra = sanitizeExtra(body.extra);
+    if ("error" in extra) return err(400, extra.error);
+    if (Object.keys(extra.value).length) pii.extra = extra.value;
+  }
+  const limits: Record<Exclude<keyof ContactPii, "extra">, number> = {
     businessName: 120, firstName: 120, surname: 120, email: 254, phone: 40,
     location: 200, town: 120, websiteUrl: 300, sector: 120, notes: 5000,
   };
-  if (pii.businessName.length < 2 || Object.entries(limits).some(([key, limit]) => pii[key as keyof ContactPii].length > limit)
+  if (pii.businessName.length < 2 || Object.entries(limits).some(([key, limit]) => (pii[key as keyof ContactPii] as string).length > limit)
       || (pii.email !== "" && !validEmail(pii.email))
       || (pii.phone !== "" && pii.phone.replace(/\D/gu, "").length < 7)) return err(400, "Enter valid contact details within the allowed field limits");
   const leadStatus = body.leadStatus === undefined ? "new" : body.leadStatus;
@@ -577,7 +584,7 @@ async function updateContact(request: Request, session: Session, env: Env, conta
   const keys = Object.keys(body);
   const piiKeys = ["notes", "businessName", "firstName", "surname", "email", "phone", "location", "town", "websiteUrl", "sector"] as const;
   const piiLimits: Record<string, number> = { notes: 5000, businessName: 120, firstName: 120, surname: 120, email: 254, phone: 40, location: 200, town: 120, websiteUrl: 300, sector: 120 };
-  if (!keys.length || keys.some(key => !(key in columns) && !(piiKeys as readonly string[]).includes(key))) return err(400, "Only stage, status, follow-up date, notes and contact details may be updated");
+  if (!keys.length || keys.some(key => key !== "extra" && !(key in columns) && !(piiKeys as readonly string[]).includes(key))) return err(400, "Only stage, status, follow-up date, notes and contact details may be updated");
   const values: Array<string> = [];
   const sets: string[] = [];
   for (const key of keys) {
@@ -591,6 +598,9 @@ async function updateContact(request: Request, session: Session, env: Env, conta
     } else if (key === "quote_amount_cents") {
       if (!Number.isSafeInteger(value) || (value as number) < 0 || (value as number) > 100_000_000) return err(400, "Quote amount must be a whole number of cents between 0 and R1,000,000");
       sets.push("quote_amount_cents=?"); values.push(value as never);
+    } else if (key === "extra") {
+      const cleaned = sanitizeExtra(value);
+      if ("error" in cleaned) return err(400, cleaned.error);
     } else if ((piiKeys as readonly string[]).includes(key)) {
       if (typeof value !== "string" || value.length > piiLimits[key]) return err(400, `${key} must be text within ${piiLimits[key]} characters`);
       if (key === "businessName" && value.trim().length < 2) return err(400, "Business name is required");
@@ -608,10 +618,17 @@ async function updateContact(request: Request, session: Session, env: Env, conta
   const auditId = crypto.randomUUID();
   const statements = [db.prepare(updateSql).bind(...updateValues)];
   const touchedPii = piiKeys.filter(key => Object.hasOwn(body, key));
+  const touchedExtra = Object.hasOwn(body, "extra");
   let vaultIndex = -1;
-  if (touchedPii.length) {
+  if (touchedPii.length || touchedExtra) {
     const pii = await loadContactPii(db, env, contactId);
     for (const key of touchedPii) (pii as Record<string, string>)[key] = key === "email" ? (body[key] as string).trim().toLowerCase() : (body[key] as string).trim();
+    if (touchedExtra) {
+      const cleaned = sanitizeExtra(body.extra) as { value: Record<string, string | number | boolean> };
+      const merged: Record<string, string | number | boolean> = { ...(pii.extra || {}), ...cleaned.value };
+      for (const [k, v] of Object.entries(body.extra as Record<string, unknown>)) if (v === "" || v === null) delete merged[k];
+      pii.extra = merged;
+    }
     const encrypted = await encryptVaultPayload(env, vaultContext(TENANT, "contact", contactId), pii);
     const contactGuard = {
       sql: `EXISTS (SELECT 1 FROM crm_contacts WHERE tenant_id=? AND id=?${session.user.role === "consultant" ? " AND assigned_user_id=?" : ""})`,
@@ -725,6 +742,8 @@ async function route(request: Request, env: Env): Promise<Response> {
   if (templatesResponse) return templatesResponse;
   const auditResponse = await auditApi(request, path, method, session, env);
   if (auditResponse) return auditResponse;
+  const extrasResponse = await extrasApi(request, path, method, session, env);
+  if (extrasResponse) return extrasResponse;
   const sweepsResponse = await sweepsApi(request, path, method, session, env);
   if (sweepsResponse) return sweepsResponse;
   const suppressionResponse = await suppressionApi(request, path, method, session, env);
@@ -840,7 +859,10 @@ async function route(request: Request, env: Env): Promise<Response> {
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     try {
-      if (new URL(request.url).pathname.startsWith("/api/")) return await route(request, env);
+      const pathname = new URL(request.url).pathname;
+      if (pathname.startsWith("/api/")) return await route(request, env);
+      const reportMatch = pathname.match(/^\/report\/([A-Za-z0-9_-]{20,80})$/u);
+      if (reportMatch && request.method === "GET") return await publicReportPage(env, reportMatch[1]);
       if (request.method === "GET" && env.ASSETS) {
         const response = await env.ASSETS.fetch(request);
         const headers = new Headers(response.headers);
