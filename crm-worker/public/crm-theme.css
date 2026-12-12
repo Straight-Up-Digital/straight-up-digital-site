@@ -95,3 +95,7 @@ table input[type=checkbox]{width:auto}
 @media(max-width:1000px){.profile{grid-template-columns:minmax(0,1fr)}.filters{grid-template-columns:repeat(2,minmax(0,1fr))}.filters label:first-child{grid-column:1/-1}.pair{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){.stages{grid-template-columns:repeat(3,minmax(0,1fr))}}
 input,select,textarea{font-weight:400}
+
+@media print {
+  body.print-report nav, body.print-report header, body.print-report button, body.print-report input, body.print-report select, body.print-report .card > h2, body.print-report .card > p.muted { display: none !important; }
+}

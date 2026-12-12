@@ -1,0 +1,173 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { extrasApi, publicReportPage, matchPosition, parseMapsResponse, sanitizeExtra } from "../crm-worker/src/extras.ts";
+import { encryptVaultPayload, vaultContext } from "../crm-worker/src/vault.ts";
+
+const piiEnv = {
+  CRM_PII_ENCRYPTION_KEYRING_JSON: JSON.stringify({ testenc: Buffer.alloc(32, 41).toString("base64url") }),
+  CRM_PII_ACTIVE_ENCRYPTION_KEY_ID: "testenc",
+  CRM_PII_LOOKUP_KEYRING_JSON: JSON.stringify({ testlookup: Buffer.alloc(32, 42).toString("base64url") }),
+  CRM_PII_ACTIVE_LOOKUP_KEY_ID: "testlookup",
+};
+const owner = { user: { id: "o", role: "owner" } };
+const rep = { user: { id: "r", role: "consultant" } };
+// Tiny fake D1: handler(sql, args, mode) decides what each statement returns.
+function fakeDb(handler) {
+  const log = [];
+  const make = (sql) => { let a = []; const st = {
+    bind(...v) { a = v; return st; },
+    async first() { log.push({ sql, a, mode: "first" }); return handler(sql, a, "first") ?? null; },
+    async all() { log.push({ sql, a, mode: "all" }); return { results: handler(sql, a, "all") ?? [] }; },
+    async run() { log.push({ sql, a, mode: "run" }); handler(sql, a, "run"); return { meta: { changes: 1 } }; },
+    _sql: sql, get _a() { return a; },
+  }; return st; };
+  return { log, prepare: make, async batch(list) { for (const s of list) log.push({ sql: s._sql, a: s._a, mode: "batch" }); return list.map(() => ({ meta: { changes: 1 } })); } };
+}
+const jsonReq = (path, method, body) => new Request(`https://crm.test${path}`, { method, headers: { "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
+const encryptContact = async (id, pii) => (await encryptVaultPayload(piiEnv, vaultContext("straight-up-digital", "contact", id), pii)).ciphertext;
+
+test("matching a business in Maps results tolerates punctuation and extra words", () => {
+  assert.equal(matchPosition([{ name: "Other Co" }, { name: "Kowie Plumbing & Gas (Pty) Ltd" }], "Kowie Plumbing and Gas"), 2);
+  assert.equal(matchPosition([{ name: "Other Co" }], "Kowie Plumbing"), null);
+  assert.equal(matchPosition([{ name: "AB" }], "AB"), null);
+});
+test("a single Maps place is read from place_results", () => {
+  const list = parseMapsResponse({ place_results: { title: "Sunny Cafe", rating: 4.6, reviews: 31, place_id: "p1" } });
+  assert.equal(list.length, 1); assert.equal(list[0].name, "Sunny Cafe"); assert.equal(list[0].rating, 4.6);
+});
+test("extra contact details are validated and blank text removes a field", () => {
+  assert.deepEqual(sanitizeExtra({ foundVia: " Google Maps ", rating: 4.44, reviewCount: 12, outreachAllowed: true, tiktok: "" }), { value: { foundVia: "Google Maps", rating: 4.4, reviewCount: 12, outreachAllowed: true } });
+  assert.ok("error" in sanitizeExtra({ rating: 9 }));
+  assert.ok("error" in sanitizeExtra({ secret: "x" }));
+  assert.ok("error" in sanitizeExtra({ detailsVerified: "yes" }));
+});
+
+test("CSV preview flags bad rows, repeats and keeps good ones", async () => {
+  const env = { CRM_DB: fakeDb(() => null), ...piiEnv };
+  const rows = [
+    { businessName: "Good Co", email: "a@good.co.za", phone: "" },
+    { businessName: "X", email: "b@x.co.za" },
+    { businessName: "Dup Co", email: "A@GOOD.co.za" },
+    { businessName: "No Contact" },
+    { businessName: "Bad Email", email: "nope" },
+  ];
+  const res = await extrasApi(jsonReq("/api/admin/import/preview", "POST", { rows }), "/api/admin/import/preview", "POST", owner, env);
+  const data = await res.json();
+  assert.deepEqual(data.rows.map((r) => r.status), ["ok", "invalid", "duplicate_in_file", "invalid", "invalid"]);
+  assert.equal(data.summary.ok, 1);
+});
+test("CSV preview refuses reps", async () => {
+  const res = await extrasApi(jsonReq("/api/admin/import/preview", "POST", { rows: [{ businessName: "Good Co", email: "a@b.co" }] }), "/api/admin/import/preview", "POST", rep, { CRM_DB: fakeDb(() => null), ...piiEnv });
+  assert.equal(res.status, 403);
+});
+
+test("next actions lists overdue first and skips first-contact leads that were already messaged", async () => {
+  const today = new Date().toISOString().slice(0, 10);
+  const c1 = await encryptContact("c1", { businessName: "Late Co", town: "Kenton", phone: "0821234567" });
+  const c2 = await encryptContact("c2", { businessName: "New Co", town: "Alice", phone: "" });
+  const c3 = await encryptContact("c3", { businessName: "Messaged Co", town: "Alice", phone: "" });
+  const db = fakeDb((sql) => sql.includes("FROM crm_contacts c LEFT JOIN crm_pii_vault v") ? [
+    { id: "c2", pipeline_stage: "new", next_follow_up_date: "", ciphertext: c2, sent: 0 },
+    { id: "c1", pipeline_stage: "contacted", next_follow_up_date: "2020-01-01", ciphertext: c1, sent: 1 },
+    { id: "c3", pipeline_stage: "new", next_follow_up_date: "", ciphertext: c3, sent: 2 },
+  ] : null);
+  const res = await extrasApi(jsonReq("/api/next-actions", "GET"), "/api/next-actions", "GET", owner, { CRM_DB: db, ...piiEnv });
+  const data = await res.json();
+  assert.deepEqual(data.items.map((i) => [i.businessName, i.kind]), [["Late Co", "overdue"], ["New Co", "first_contact"]]);
+  assert.equal(data.today, today);
+  assert.ok(!db.log.find((l) => l.mode === "all").sql.includes("c.assigned_user_id=?"), "owner sees every lead");
+  await extrasApi(jsonReq("/api/next-actions", "GET"), "/api/next-actions", "GET", rep, { CRM_DB: db, ...piiEnv });
+  assert.ok(db.log.filter((l) => l.mode === "all").at(-1).sql.includes("c.assigned_user_id=?"));
+});
+
+test("first-contact speed reports the median and those still waiting", async () => {
+  const t = (h) => new Date(Date.UTC(2026, 0, 1, h)).toISOString();
+  const db = fakeDb(() => [{ created_at: t(0), first_at: t(1) }, { created_at: t(0), first_at: t(5) }, { created_at: t(0), first_at: t(30) }, { created_at: t(0), first_at: null }]);
+  const res = await extrasApi(jsonReq("/api/insights/first-contact", "GET"), "/api/insights/first-contact", "GET", owner, { CRM_DB: db, ...piiEnv });
+  const d = await res.json();
+  assert.equal(d.answered, 3); assert.equal(d.waiting, 1); assert.equal(d.medianHours, 5); assert.equal(d.withinHour, 1); assert.equal(d.withinDay, 2);
+});
+
+test("maps check records a not-listed result and uses one credit", async () => {
+  const ciphertext = await encryptContact("c1", { businessName: "Hidden Plumbing", town: "Kenton", sector: "plumber" });
+  const saved = [];
+  const db = fakeDb((sql, a, mode) => {
+    if (sql.includes("COUNT(*)")) return { n: 0 };
+    if (sql.includes("SELECT v.ciphertext")) return { ciphertext };
+    if (sql.includes("INSERT INTO crm_maps_checks")) saved.push(a);
+    return null;
+  });
+  const fetcher = async () => new Response(JSON.stringify({ local_results: [{ title: "Someone Else", place_id: "p1" }] }), { status: 200 });
+  const env = { CRM_DB: db, SERPAPI_KEY: "k", ...piiEnv };
+  const res = await extrasApi(jsonReq("/api/admin/maps-check", "POST", { contactId: "c1", kind: "listed" }), "/api/admin/maps-check", "POST", owner, env, fetcher);
+  const d = await res.json();
+  assert.equal(d.status, "not_listed");
+  assert.equal(saved[0][3], "not_listed");
+  assert.ok(db.log.some((l) => l.sql.includes("INSERT INTO crm_sweep_jobs")), "credit use is recorded");
+});
+test("maps check needs the SerpApi key and is closed to reps", async () => {
+  const env = { CRM_DB: fakeDb(() => null), ...piiEnv };
+  assert.equal((await extrasApi(jsonReq("/api/admin/maps-check", "POST", { contactId: "c1", kind: "rank" }), "/api/admin/maps-check", "POST", owner, env)).status, 503);
+  assert.equal((await extrasApi(jsonReq("/api/admin/maps-check", "POST", { contactId: "c1", kind: "rank" }), "/api/admin/maps-check", "POST", rep, { ...env, SERPAPI_KEY: "k" })).status, 403);
+});
+
+test("a client report link is created, hashed in the database, and shows no business name", async () => {
+  const stored = [];
+  const summary = JSON.stringify({ host: "kowieplumbing.co.za", checks: [{ key: "https", label: "Secure connection", status: "fail", weight: 10, detail: "No <b>HTTPS</b>", fix: "Install SSL", why: "Trust" }, { key: "h1", label: "Main heading", status: "pass", weight: 5, detail: "", fix: "", why: "" }] });
+  let token = "";
+  const db = fakeDb((sql, a) => {
+    if (sql.includes("FROM crm_contacts c WHERE")) return { x: 1 };
+    if (sql.includes("SELECT id FROM crm_audits")) return { id: "a1" };
+    if (sql.includes("INSERT INTO crm_audit_shares")) stored.push(a);
+    if (sql.includes("FROM crm_audit_shares WHERE")) return { audit_id: "a1", contact_id: "c1", expires_at: new Date(Date.now() + 1e6).toISOString(), revoked_at: "" };
+    if (sql.includes("FROM crm_audits WHERE tenant_id=? AND id=? AND contact_id=?") && sql.includes("summary_json")) return { audit_date: "2026-12-09", score: 42, summary_json: summary };
+    return null;
+  });
+  const env = { CRM_DB: db, ...piiEnv };
+  const res = await extrasApi(jsonReq("/api/contacts/c1/audits/a1/share", "POST", {}), "/api/contacts/c1/audits/a1/share", "POST", owner, env);
+  assert.equal(res.status, 201);
+  const data = await res.json();
+  token = data.url.split("/report/")[1];
+  assert.match(token, /^[A-Za-z0-9_-]{20,}$/u);
+  const insert = db.log.find((l) => l.mode === "batch" && l.sql.includes("INSERT INTO crm_audit_shares"));
+  assert.notEqual(insert.a[1], token, "the raw token is never stored");
+  assert.match(insert.a[1], /^[0-9a-f]{64}$/u);
+  const page = await publicReportPage(env, token);
+  const html = await page.text();
+  assert.equal(page.status, 200);
+  assert.match(html, /kowieplumbing\.co\.za/u);
+  assert.match(html, /42<\/span> \/ 100/u);
+  assert.doesNotMatch(html, /<b>HTTPS<\/b>/u, "findings are escaped");
+  assert.match(page.headers.get("x-robots-tag"), /noindex/u);
+});
+test("an unknown, expired or malformed report link shows a friendly dead page", async () => {
+  const db = fakeDb(() => null);
+  assert.equal((await publicReportPage({ CRM_DB: db }, "short")).status, 404);
+  assert.equal((await publicReportPage({ CRM_DB: db }, "a".repeat(32))).status, 404);
+  const expired = fakeDb(() => ({ audit_id: "a", contact_id: "c", expires_at: "2020-01-01T00:00:00.000Z", revoked_at: "" }));
+  assert.equal((await publicReportPage({ CRM_DB: expired }, "a".repeat(32))).status, 404);
+});
+
+test("merging moves history to the kept lead, fills blanks and removes the other lead", async () => {
+  const keep = await encryptContact("k1", { businessName: "Keep Co", firstName: "", surname: "", email: "", phone: "0821234567", location: "", town: "Kenton", websiteUrl: "", sector: "", notes: "Keep note" });
+  const gone = await encryptContact("g1", { businessName: "Gone Co", firstName: "Ada", surname: "", email: "ada@x.co.za", phone: "", location: "", town: "", websiteUrl: "gone.co.za", sector: "plumber", notes: "Gone note" });
+  const db = fakeDb((sql, a) => sql.includes("FROM crm_contacts c LEFT JOIN") ? (a[1] === "k1" ? { id: "k1", email: "", phone: "tok", quote_amount_cents: null, ciphertext: keep } : { id: "g1", email: "tok", phone: "", quote_amount_cents: 500000, ciphertext: gone }) : null);
+  const res = await extrasApi(jsonReq("/api/admin/contacts/merge", "POST", { keepId: "k1", mergeId: "g1" }), "/api/admin/contacts/merge", "POST", owner, { CRM_DB: db, ...piiEnv });
+  assert.equal(res.status, 200);
+  const sqls = db.log.filter((l) => l.mode === "batch").map((l) => l.sql);
+  for (const t of ["crm_activities", "crm_payments", "crm_audits", "crm_quotes", "crm_commissions"]) assert.ok(sqls.some((s) => s.startsWith(`UPDATE ${t} SET contact_id`)), `${t} moved`);
+  assert.ok(sqls.some((s) => s.startsWith("DELETE FROM crm_contacts")));
+  assert.ok(sqls.at(-2).startsWith("DELETE FROM crm_contacts"));
+  assert.equal((await extrasApi(jsonReq("/api/admin/contacts/merge", "POST", { keepId: "k1", mergeId: "k1" }), "/api/admin/contacts/merge", "POST", owner, { CRM_DB: db, ...piiEnv })).status, 400);
+  assert.equal((await extrasApi(jsonReq("/api/admin/contacts/merge", "POST", { keepId: "k1", mergeId: "g1" }), "/api/admin/contacts/merge", "POST", { user: { id: "a", role: "admin" } }, { CRM_DB: db, ...piiEnv })).status, 403);
+});
+
+test("monthly report hides commission from admins who are not the owner", async () => {
+  const db = fakeDb(() => ({ n: 3 }));
+  const admin = { user: { id: "a", role: "admin" } };
+  const r1 = await (await extrasApi(jsonReq("/api/admin/monthly-report?month=2026-11", "GET"), "/api/admin/monthly-report", "GET", admin, { CRM_DB: db, ...piiEnv })).json();
+  assert.equal(r1.commissionCents, null); assert.equal(r1.newLeads, 3);
+  const r2 = await (await extrasApi(jsonReq("/api/admin/monthly-report?month=2026-11", "GET"), "/api/admin/monthly-report", "GET", owner, { CRM_DB: db, ...piiEnv })).json();
+  assert.equal(r2.commissionCents, 3);
+  assert.equal((await extrasApi(jsonReq("/api/admin/monthly-report?month=2026-13", "GET"), "/api/admin/monthly-report", "GET", owner, { CRM_DB: db, ...piiEnv })).status, 400);
+});

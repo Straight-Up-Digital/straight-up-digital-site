@@ -1,3 +1,4 @@
+import { isSuppressed } from "./suppression.ts";
 import { encryptVaultPayload, lookupIdentityCandidates, lookupToken, vaultContext } from "./vault.ts";
 import type { PiiCryptoEnv } from "./pii.ts";
 
@@ -267,9 +268,13 @@ export async function migrationApi(
       WHERE notes=? AND id<>? LIMIT 1`).bind(IMPORT_RUN_NOTE, runId).first<{ id: string; source_sha256: string }>();
     if (priorRun) return reply({ error: "A different contact import exists; owner reconciliation is required" }, 409);
   }
+  let optedOutCount = 0;
   const prepared: PreparedContact[] = [];
   for (const row of body.contacts as ContactRecord[]) {
     const id = `legacy_contacts_${row.sourceId}`;
+    // People on the opt-out list still come across (so the counts reconcile) but are locked as do-not-contact.
+    const optedOut = await isSuppressed(env, { email: row.pii.email, phone: row.pii.phone });
+    if (optedOut) optedOutCount++;
     const emailCandidates = row.indexEmail ? await lookupIdentityCandidates(env, TENANT, "email", row.pii.email) : [];
     const phoneCandidates = row.indexPhone ? await lookupIdentityCandidates(env, TENANT, "phone", row.pii.phone) : [];
     const emailCollision = emailCandidates.length ? await candidateCollision(db, "email", emailCandidates, id) : false;
@@ -277,7 +282,7 @@ export async function migrationApi(
     const context = vaultContext(TENANT, "contact", id);
     const encrypted = await encryptVaultPayload(env, context, row.pii);
     prepared.push({
-      record: row,
+      record: optedOut ? { ...row, leadStatus: "do_not_contact" } : row,
       id,
       ciphertext: encrypted.ciphertext,
       keyId: encrypted.keyId,
@@ -336,6 +341,7 @@ export async function migrationApi(
   const inserted = contactInsertIndexes.reduce((sum, index) => sum + (results[index]?.meta?.changes === 1 ? 1 : 0), 0);
   const result = {
     processed: prepared.length,
+    lockedAsOptedOut: optedOutCount,
     inserted,
     alreadyPresent: prepared.length - inserted,
     identityCollisionsPreservedUnindexed: prepared.reduce((sum, item) =>

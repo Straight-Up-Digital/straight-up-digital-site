@@ -1,3 +1,4 @@
+import { isSuppressed } from "./suppression.ts";
 import {
   decryptVaultPayload,
   encryptVaultPayload,
@@ -101,6 +102,7 @@ async function convertEnquiry(session: EnquirySession, env: EnquiryEnv, enquiryI
   const payload = await decryptVaultPayload<unknown>(env, vaultContext(TENANT, "website_enquiry", enquiryId), enquiry.ciphertext);
   if (!validEnquiryPii(payload)) return fail(409, "Enquiry data does not meet contact validation requirements");
 
+  if (await isSuppressed(env, { email: payload.email, phone: payload.phone })) return fail(409, "This person asked not to be contacted, so the enquiry cannot be converted to a lead");
   const emailCandidates = await lookupIdentityCandidates(env, TENANT, "email", payload.email);
   const phoneCandidates = payload.phone.trim() ? await lookupIdentityCandidates(env, TENANT, "phone", payload.phone) : [];
   for (const [kind, candidates] of [["email", emailCandidates], ["phone", phoneCandidates]] as const) {

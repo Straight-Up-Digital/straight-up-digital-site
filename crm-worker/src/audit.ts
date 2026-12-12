@@ -14,7 +14,7 @@ const DAILY_CAP = 600;
 
 export type CheckStatus = "pass" | "warn" | "fail" | "info";
 export interface Check { key: string; label: string; status: CheckStatus; weight: number; detail: string; fix: string; why: string; pitch: string }
-export interface AuditFetch { finalUrl: string; status: number; loadMs: number; bytes: number; html: string; robots: boolean | null; sitemap: boolean | null; blocked: boolean }
+export interface AuditFetch { finalUrl: string; status: number; loadMs: number; bytes: number; html: string; robots: boolean | null; sitemap: boolean | null; blocked: boolean; linkProbes?: Array<{ url: string; status: number }> }
 export interface AuditResult { score: number; coverage: number; confidence: "high" | "medium" | "low"; checks: Check[]; findings: Check[]; pitch: string; loadMs: number; bytes: number; builder: string }
 
 // ---------- URL safety ----------
@@ -115,6 +115,16 @@ export function analyzeHtml(f: AuditFetch, now = new Date()): AuditResult {
   if (f.robots !== null) add("robots", "Robots file", f.robots ? "pass" : "warn", 2, f.robots ? "robots.txt found." : "No robots.txt.", "Add a robots.txt file.", "Tells search engines what they can read.", "");
   if (f.sitemap !== null) add("sitemap", "Sitemap", f.sitemap ? "pass" : "warn", 3, f.sitemap ? "sitemap.xml found." : "No sitemap.xml found.", "Publish a sitemap and submit it to Google Search Console.", "Helps Google find every page.", "Google may not be finding all your pages");
 
+  if (f.linkProbes && f.linkProbes.length) {
+    const broken = f.linkProbes.filter((p) => p.status === 0 || p.status >= 400);
+    add("links", "Working links", broken.length === 0 ? "pass" : broken.length === 1 ? "warn" : "fail", 5,
+      broken.length === 0 ? `Checked ${f.linkProbes.length} pages linked from the homepage and they all load.` : `${broken.length} of ${f.linkProbes.length} linked pages did not load.`,
+      "Fix or remove the links that lead to missing pages.", "Broken links frustrate visitors and tell Google the site is not looked after.", "some pages linked from your homepage don't load");
+  }
+  const privacyLink = has(/<a\b[^>]*>[^<]*(privacy|popia)/iu, html) || has(/href\s*=\s*["'][^"']*privacy/iu, html);
+  if (forms || has(/type\s*=\s*["']email["']/iu, html)) add("privacy", "Privacy policy", privacyLink ? "pass" : "warn", 3, privacyLink ? "A privacy policy is linked." : "The site collects details but has no privacy policy link.",
+    "Add a privacy policy that covers POPIA and link it in the footer.", "South African law (POPIA) expects a clear notice when you collect customer details.", "you collect customer details but have no privacy policy, which POPIA expects");
+
   const builders: [RegExp, string][] = [[/wp-content|wp-includes/iu, "WordPress"], [/wix\.com|wixstatic/iu, "Wix"], [/squarespace/iu, "Squarespace"], [/godaddy|secureserver\.net|websitebuilder/iu, "GoDaddy builder"], [/shopify/iu, "Shopify"], [/weebly/iu, "Weebly"], [/webflow/iu, "Webflow"]];
   const builder = builders.find(([re]) => re.test(lower))?.[1] ?? "";
 
@@ -178,8 +188,20 @@ export async function fetchSite(start: URL, fetcher: typeof fetch = fetch): Prom
       } catch { return null; }
     };
     const [robots, sitemap] = await Promise.all([probe("/robots.txt"), probe("/sitemap.xml")]);
+    const hostName = url.hostname.replace(/^www\./u, "");
+    const hrefs = [...new Set([...body.html.matchAll(/<a\b[^>]*\shref\s*=\s*("([^"]*)"|'([^']*)')/giu)].map((m) => (m[2] ?? m[3] ?? "").trim()))]
+      .filter((h) => h && !/^(#|mailto:|tel:|javascript:|sms:|whatsapp:)/iu.test(h) && !/\.(pdf|jpe?g|png|gif|webp|svg|zip|docx?|xlsx?)(\?|$)/iu.test(h));
+    const targets: URL[] = [];
+    for (const h of hrefs) {
+      try { const u = new URL(h, url); u.hash = ""; if (safeUrlObject(u) && u.hostname.replace(/^www\./u, "") === hostName && u.pathname !== url.pathname && !targets.some((t) => t.toString() === u.toString())) targets.push(u); } catch { /* skip */ }
+      if (targets.length >= 5) break;
+    }
+    const linkProbes = await Promise.all(targets.map(async (t) => {
+      try { const r = await fetcher(t.toString(), { redirect: "follow", headers: { "user-agent": ua }, signal: AbortSignal.timeout(4000) }); try { await r.body?.cancel(); } catch { /* ignore */ } return { url: t.toString(), status: r.status }; }
+      catch { return { url: t.toString(), status: 0 }; }
+    }));
     const blocked = res.status === 403 || res.status === 429 || /just a moment|attention required|access denied/iu.test(body.html.slice(0, 4000));
-    return { finalUrl: url.toString(), status: res.status, loadMs, bytes: body.bytes, html: body.html, robots, sitemap, blocked };
+    return { finalUrl: url.toString(), status: res.status, loadMs, bytes: body.bytes, html: body.html, robots, sitemap, blocked, linkProbes };
   }
   return { finalUrl: url.toString(), status: 0, loadMs: Date.now() - began, bytes: 0, html: "", robots: null, sitemap: null, blocked: true };
 }
