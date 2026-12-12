@@ -1,0 +1,105 @@
+---
+import MareaDemoLayout from "../../../layouts/MareaDemoLayout.astro";
+import { buildMareaWhatsAppUrl, mareaImages } from "../../../data/mareaDemo";
+---
+
+<MareaDemoLayout
+  title="Book a Table | Marea House Demo"
+  description="Reserve a table or send a quick WhatsApp message to Marea House in Port Alfred."
+  activeTab="book"
+  basePath="/demos/restaurant-cafe"
+>
+  <section class="page-hero" style={`--hero-bg: url('${mareaImages.dish}');`}>
+    <div class="page-hero-copy">
+      <p class="eyebrow">Your table is waiting</p>
+      <h1>Bring someone<br /><em>you like.</em></h1>
+      <p>Dinner bookings recommended; walk-ins welcome at the bar and café.</p>
+    </div>
+  </section>
+
+  <section class="section-pad">
+    <div class="book-grid">
+      <div class="book-copy">
+        <div class="section-kicker"><span>01</span><span>Book the house</span></div>
+        <h2 style="margin-top: 24px;">An evening<br />worth <em>keeping.</em></h2>
+        <p>Pick a date, guest count and time below to test how a restaurant turns mobile intent into a clear booking.</p>
+        <div class="book-details">
+          <a href="tel:+27466240911"><span>Call the house</span><strong>046 624 0911</strong></a>
+          <a href="https://www.google.com/maps/search/?api=1&query=18+Wharf+Street%2C+Port+Alfred%2C+Eastern+Cape" target="_blank" rel="noopener noreferrer">
+            <span>Find us</span><strong>18 Wharf Street ↗</strong>
+          </a>
+          <div><span>Opening</span><strong>Mon - Sun · 08:00 - 22:00</strong></div>
+          <div><span>Good to know</span><strong>Parking behind the house</strong></div>
+        </div>
+      </div>
+
+      <form class="reserve-form" data-marea-book-form>
+        <div class="form-title">
+          <span>Table request</span>
+          <small>We confirm by WhatsApp</small>
+        </div>
+        <div class="field-row">
+          <label>
+            Date
+            <input type="date" name="date" required />
+          </label>
+          <label>
+            Guests
+            <select name="guests" required>
+              <option>2 guests</option>
+              <option>3 guests</option>
+              <option>4 guests</option>
+              <option>5 guests</option>
+              <option>6+ guests</option>
+            </select>
+          </label>
+        </div>
+        <label>
+          Preferred time
+          <select name="time" required>
+            <option>18:30</option>
+            <option>19:00</option>
+            <option>19:30</option>
+            <option>20:00</option>
+            <option>20:30</option>
+          </select>
+        </label>
+        <label>
+          Your name
+          <input type="text" name="name" placeholder="How should we address you?" required />
+        </label>
+        <button class="button button-gold" type="submit">
+          Request a reservation <span aria-hidden="true">↗</span>
+        </button>
+        <p class="form-note">Demo form · no payment or account needed.</p>
+        <div class="form-success" role="status" data-marea-book-ok hidden>
+          Your sample table request is in. We will confirm by WhatsApp shortly.
+        </div>
+      </form>
+    </div>
+  </section>
+
+  <section class="book-whatsapp">
+    <div>
+      <p class="eyebrow">Prefer a quick message?</p>
+      <h2>Talk to the house<br /><em>on WhatsApp.</em></h2>
+    </div>
+    <a
+      class="button button-light"
+      href={buildMareaWhatsAppUrl("Hi Straight Up Digital, I'm interested in this restaurant website demo and the WhatsApp booking flow.")}
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      Open WhatsApp <span aria-hidden="true">↗</span>
+    </a>
+  </section>
+
+  <script>
+    const bForm = document.querySelector<HTMLFormElement>("[data-marea-book-form]");
+    const bOk = document.querySelector<HTMLElement>("[data-marea-book-ok]");
+    bForm?.addEventListener("submit", (event) => {
+      event.preventDefault();
+      if (bOk) bOk.hidden = false;
+    });
+  </script>
+</MareaDemoLayout>

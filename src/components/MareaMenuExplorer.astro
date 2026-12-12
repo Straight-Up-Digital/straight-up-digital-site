@@ -1,0 +1,287 @@
+---
+import { mareaCategories, mareaImages, mareaMenuItems, mareaWhatsappBase } from "../data/mareaDemo";
+---
+
+<section class="menu-section section-pad" id="marea-menu">
+  <div class="menu-heading">
+    <div>
+      <div class="section-kicker"><span>01</span><span>From the kitchen</span></div>
+      <h2 style="margin-top: 16px;">A short menu.<br /><em>A long lunch.</em></h2>
+    </div>
+    <p>Tap any dish for pairings or tap <strong>+</strong> to add it to a quick WhatsApp table &amp; dish request.</p>
+  </div>
+
+  <div class="menu-tabs" role="tablist" aria-label="Menu categories">
+    {mareaCategories.map((cat, idx) => (
+      <button
+        type="button"
+        role="tab"
+        aria-selected={idx === 0 ? "true" : "false"}
+        class={idx === 0 ? "active" : ""}
+        data-marea-cat={cat.key}
+      >
+        {cat.label}
+      </button>
+    ))}
+  </div>
+
+  <div class="diet-tabs" aria-label="Dietary filters">
+    <span>Show me</span>
+    <button type="button" class="diet-active" data-marea-diet="all">Everything</button>
+    <button type="button" data-marea-diet="V">Vegetarian</button>
+    <button type="button" data-marea-diet="VG">Vegan</button>
+    <button type="button" data-marea-diet="GF">Gluten-free</button>
+  </div>
+
+  <div class="menu-list" aria-live="polite" data-marea-menu-list></div>
+
+  <div class="menu-bottom">
+    <span>* Ask us about allergens and today's coastal catch.</span>
+    <button class="button button-dark" type="button" data-marea-open-order>
+      Build a quick order <span aria-hidden="true">↗</span>
+    </button>
+  </div>
+</section>
+
+<script define:vars={{ items: mareaMenuItems, waBase: mareaWhatsappBase, fallbackImg: mareaImages.dish }}>
+  let currentCategory = "breakfast";
+  let currentDiet = "all";
+  let cart = [];
+
+  const listEl = document.querySelector("[data-marea-menu-list]");
+  const toastEl = document.querySelector("[data-marea-toast]");
+
+  function showToast(msg) {
+    if (!toastEl) return;
+    toastEl.textContent = msg;
+    toastEl.hidden = false;
+    clearTimeout(window.__mareaToastTimer);
+    window.__mareaToastTimer = setTimeout(() => {
+      toastEl.hidden = true;
+    }, 2600);
+  }
+
+  function openSpotlight(item) {
+    const wrap = document.createElement("div");
+    const backdrop = document.createElement("div");
+    backdrop.className = "drawer-backdrop-el";
+
+    const panel = document.createElement("aside");
+    panel.className = "drawer-sheet drawer-sheet--wide";
+    panel.style.display = "grid";
+    panel.style.gridTemplateColumns = "repeat(auto-fit, minmax(260px, 1fr))";
+
+    const visual = document.createElement("div");
+    visual.style.minHeight = "260px";
+    visual.style.backgroundImage = `url('${item.image || fallbackImg}')`;
+    visual.style.backgroundSize = "cover";
+    visual.style.backgroundPosition = "center";
+
+    const copy = document.createElement("div");
+    copy.style.padding = "36px 28px";
+    copy.innerHTML = `
+      <p class="eyebrow">Chef's pairing</p>
+      <h2 style="font-size: clamp(34px, 5vw, 48px); margin-bottom: 14px;">${item.name}</h2>
+      <p style="color: var(--muted); margin: 0 0 14px;">${item.description} · <strong>${item.price}</strong></p>
+      <div class="tag-list">${(item.tags && item.tags.length ? item.tags : ["Chef choice"]).map((t) => `<span>${t}</span>`).join("")}</div>
+      <div style="border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); margin: 20px 0; padding: 14px 0;">
+        <span style="display:block; color: var(--gold); font: 400 10px var(--mono); letter-spacing: 0.1em; text-transform: uppercase;">Try it with</span>
+        <strong style="font: 400 19px var(--serif);">${item.pairing}</strong>
+      </div>
+      <button type="button" class="button button-dark" style="width: 100%;" data-spotlight-add>Add to quick order +</button>
+    `;
+
+    const closeBtn = document.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.className = "drawer-close";
+    closeBtn.setAttribute("aria-label", "Close dish spotlight");
+    closeBtn.textContent = "×";
+
+    const closeAll = () => wrap.remove();
+    closeBtn.addEventListener("click", closeAll);
+    backdrop.addEventListener("click", closeAll);
+    copy.querySelector("[data-spotlight-add]")?.addEventListener("click", () => {
+      cart.push(item);
+      closeAll();
+      showToast(`${item.name} added to your request`);
+    });
+
+    panel.appendChild(closeBtn);
+    panel.appendChild(visual);
+    panel.appendChild(copy);
+    wrap.appendChild(backdrop);
+    wrap.appendChild(panel);
+    document.body.appendChild(wrap);
+  }
+
+  function openOrderDrawer() {
+    const wrap = document.createElement("div");
+    const backdrop = document.createElement("div");
+    backdrop.className = "drawer-backdrop-el";
+
+    const panel = document.createElement("aside");
+    panel.className = "drawer-sheet";
+
+    const closeBtn = document.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.className = "drawer-close";
+    closeBtn.setAttribute("aria-label", "Close quick order drawer");
+    closeBtn.textContent = "×";
+
+    const renderPanelContent = () => {
+      const rowsHtml = cart.length
+        ? cart
+            .map(
+              (c, idx) =>
+                `<div class="order-row"><span>${c.name}</span><b>${c.price}</b><button type="button" aria-label="Remove ${c.name}" data-rm="${idx}">×</button></div>`
+            )
+            .join("")
+        : `<p style="color: var(--muted); padding: 14px 0;">Add a dish from the menu first, or send a table request below.</p>`;
+
+      panel.innerHTML = "";
+      panel.appendChild(closeBtn);
+
+      const content = document.createElement("div");
+      content.innerHTML = `
+        <p class="eyebrow">At your service</p>
+        <h2 style="font-size: clamp(38px, 6vw, 52px); margin-bottom: 14px;">Build a quick<br /><em>table request.</em></h2>
+        <p style="color: var(--muted); font-size: 14px; margin: 0 0 18px;">Your guest count, preferred time and selected items format cleanly into a WhatsApp message.</p>
+        <div style="border-top: 1px solid var(--line); margin-bottom: 18px;">${rowsHtml}</div>
+        <div class="field-row" style="margin-bottom: 18px;">
+          <label style="font: 400 10px var(--mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); display: block;">
+            Guests
+            <select data-order-guests style="width: 100%; margin-top: 6px; padding: 8px 0; background: transparent; border: 0; border-bottom: 1px solid var(--line); font: 400 16px var(--serif); color: var(--ink);">
+              <option>2 guests</option>
+              <option>3 guests</option>
+              <option>4 guests</option>
+              <option>5 guests</option>
+              <option>6+ guests</option>
+            </select>
+          </label>
+          <label style="font: 400 10px var(--mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); display: block;">
+            Preferred time
+            <select data-order-time style="width: 100%; margin-top: 6px; padding: 8px 0; background: transparent; border: 0; border-bottom: 1px solid var(--line); font: 400 16px var(--serif); color: var(--ink);">
+              <option>12:30</option>
+              <option>18:30</option>
+              <option>19:00</option>
+              <option>19:30</option>
+              <option>20:00</option>
+            </select>
+          </label>
+        </div>
+        <a class="button button-gold" style="width: 100%;" target="_blank" rel="noopener noreferrer" data-order-wa>
+          Send on WhatsApp <span aria-hidden="true">↗</span>
+        </a>
+      `;
+
+      const guestsEl = content.querySelector("[data-order-guests]");
+      const timeEl = content.querySelector("[data-order-time]");
+      const waLink = content.querySelector("[data-order-wa]");
+
+      const updateWaHref = () => {
+        const g = guestsEl ? guestsEl.value : "2 guests";
+        const t = timeEl ? timeEl.value : "18:30";
+        const dishes = cart.length ? cart.map((c) => `${c.name} (${c.price})`).join(", ") : "a table reservation";
+        const msg = `Hi Marea House demo! Request for ${g} around ${t}. Items/notes: ${dishes}.`;
+        if (waLink) waLink.setAttribute("href", `${waBase}?text=${encodeURIComponent(msg)}`);
+      };
+
+      guestsEl?.addEventListener("change", updateWaHref);
+      timeEl?.addEventListener("change", updateWaHref);
+      updateWaHref();
+
+      content.querySelectorAll("[data-rm]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          cart.splice(Number(btn.getAttribute("data-rm")), 1);
+          renderPanelContent();
+        });
+      });
+
+      panel.appendChild(content);
+    };
+
+    const closeAll = () => wrap.remove();
+    closeBtn.addEventListener("click", closeAll);
+    backdrop.addEventListener("click", closeAll);
+
+    renderPanelContent();
+    wrap.appendChild(backdrop);
+    wrap.appendChild(panel);
+    document.body.appendChild(wrap);
+  }
+
+  function renderItems() {
+    if (!listEl) return;
+    const filtered = items.filter(
+      (item) => item.category === currentCategory && (currentDiet === "all" || item.tags.includes(currentDiet))
+    );
+    if (!filtered.length) {
+      listEl.innerHTML = `<p style="color: var(--muted); grid-column: 1 / -1; padding: 24px 0;">Nothing in this category matches that dietary filter. Try another option.</p>`;
+      return;
+    }
+
+    listEl.innerHTML = filtered
+      .map((item) => {
+        const tagsHtml = item.tags.map((tag) => `<span>${tag}</span>`).join("");
+        return `
+          <article class="menu-item">
+            <button type="button" class="menu-item-main" data-spot-id="${item.id}">
+              <div>
+                <h3>${item.name}</h3>
+                <p>${item.description}</p>
+                ${tagsHtml ? `<div class="menu-tags">${tagsHtml}</div>` : ""}
+              </div>
+              <span class="menu-item-price">${item.price}</span>
+            </button>
+            <button type="button" class="add-item" aria-label="Add ${item.name} to quick order" data-add-id="${item.id}">+</button>
+          </article>
+        `;
+      })
+      .join("");
+
+    listEl.querySelectorAll("[data-spot-id]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const found = items.find((i) => i.id === btn.getAttribute("data-spot-id"));
+        if (found) openSpotlight(found);
+      });
+    });
+
+    listEl.querySelectorAll("[data-add-id]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const found = items.find((i) => i.id === btn.getAttribute("data-add-id"));
+        if (found) {
+          cart.push(found);
+          showToast(`${found.name} added to your request`);
+        }
+      });
+    });
+  }
+
+  document.querySelectorAll("[data-marea-cat]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("[data-marea-cat]").forEach((b) => {
+        b.classList.remove("active");
+        b.setAttribute("aria-selected", "false");
+      });
+      btn.classList.add("active");
+      btn.setAttribute("aria-selected", "true");
+      currentCategory = btn.getAttribute("data-marea-cat") || "breakfast";
+      renderItems();
+    });
+  });
+
+  document.querySelectorAll("[data-marea-diet]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("[data-marea-diet]").forEach((b) => b.classList.remove("diet-active"));
+      btn.classList.add("diet-active");
+      currentDiet = btn.getAttribute("data-marea-diet") || "all";
+      renderItems();
+    });
+  });
+
+  document.querySelectorAll("[data-marea-open-order]").forEach((btn) => {
+    btn.addEventListener("click", openOrderDrawer);
+  });
+
+  renderItems();
+</script>

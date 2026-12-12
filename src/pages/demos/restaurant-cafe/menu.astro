@@ -1,0 +1,30 @@
+---
+import MareaDemoLayout from "../../../layouts/MareaDemoLayout.astro";
+import MareaMenuExplorer from "../../../components/MareaMenuExplorer.astro";
+import { mareaImages } from "../../../data/mareaDemo";
+---
+
+<MareaDemoLayout
+  title="The Menu | Marea House Demo"
+  description="Browse Marea House breakfast, small plates, mains & grill, desserts, and drinks with dietary filters and a quick WhatsApp order drawer."
+  activeTab="menu"
+  basePath="/demos/restaurant-cafe"
+>
+  <section class="page-hero" style={`--hero-bg: url('${mareaImages.hero}');`}>
+    <div class="page-hero-copy">
+      <p class="eyebrow">The menu</p>
+      <h1>Good things<br /><em>to share.</em></h1>
+      <p>Seasonal plates, coastal produce and drinks made for the table.</p>
+    </div>
+  </section>
+
+  <MareaMenuExplorer />
+
+  <section class="menu-note">
+    <div>
+      <p class="eyebrow">Chef's note</p>
+      <h2>Let the kitchen<br /><em>choose for you.</em></h2>
+    </div>
+    <p>Tell us what you love, any dietary needs, and how hungry you are—we will pace the table naturally.</p>
+  </section>
+</MareaDemoLayout>

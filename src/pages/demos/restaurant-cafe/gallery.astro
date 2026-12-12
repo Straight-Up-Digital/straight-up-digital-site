@@ -1,0 +1,64 @@
+---
+import MareaDemoLayout from "../../../layouts/MareaDemoLayout.astro";
+import { buildMareaWhatsAppUrl, mareaImages } from "../../../data/mareaDemo";
+---
+
+<MareaDemoLayout
+  title="Gallery & Events | Marea House Demo"
+  description="Explore Marea House dining spaces, sunset deck, and private group table enquiries."
+  activeTab="gallery"
+  basePath="/demos/restaurant-cafe"
+>
+  <section class="page-hero" style={`--hero-bg: url('${mareaImages.deck}');`}>
+    <div class="page-hero-copy">
+      <p class="eyebrow">Gallery &amp; events</p>
+      <h1>A room with<br /><em>good light.</em></h1>
+      <p>Show guests what it feels like to arrive before they ever book.</p>
+    </div>
+  </section>
+
+  <section class="section-pad">
+    <div class="gallery-intro">
+      <div>
+        <div class="section-kicker"><span>01</span><span>The mood</span></div>
+        <h2 style="margin-top: 24px;">Little details.<br /><em>Long memories.</em></h2>
+      </div>
+      <p>Warm light, cold drinks, and a table set for unhurried conversation.</p>
+    </div>
+
+    <div class="gallery-masonry">
+      <figure class="gallery-card" style={`background-image:url('${mareaImages.room}')`}>
+        <figcaption>Inside the house <span>01</span></figcaption>
+      </figure>
+      <figure class="gallery-card" style={`background-image:url('${mareaImages.coffee}')`}>
+        <figcaption>First coffee <span>02</span></figcaption>
+      </figure>
+      <figure class="gallery-card" style={`background-image:url('${mareaImages.deck}')`}>
+        <figcaption>Sunset deck <span>03</span></figcaption>
+      </figure>
+      <figure class="gallery-card" style={`background-image:url('${mareaImages.dish}')`}>
+        <figcaption>From the pass <span>04</span></figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="events-section section-pad">
+    <div>
+      <p class="eyebrow">More than dinner</p>
+      <h2>Make a night<br /><em>of it.</em></h2>
+      <p style="margin-top: 18px;">Birthdays, long lunches, small functions and platters. Tell us what you are planning and we will shape the table.</p>
+    </div>
+    <div class="event-card">
+      <span>Private dining</span>
+      <strong>8 - 28 guests</strong>
+      <small>Set menus · platters · the long table</small>
+      <a
+        href={buildMareaWhatsAppUrl("Hi Marea House demo! I'd like to enquire about a group table (8-28 guests).")}
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        Start an enquiry ↗
+      </a>
+    </div>
+  </section>
+</MareaDemoLayout>
