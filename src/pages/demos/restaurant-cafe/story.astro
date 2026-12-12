@@ -1,0 +1,66 @@
+---
+import MareaDemoLayout from "../../../layouts/MareaDemoLayout.astro";
+import { mareaImages } from "../../../data/mareaDemo";
+---
+
+<MareaDemoLayout
+  title="Our Story | Marea House Demo"
+  description="How Marea House brings coastal hospitality, seasonal cooking, and unhurried dining together in Port Alfred."
+  activeTab="story"
+  basePath="/demos/restaurant-cafe"
+>
+  <section class="page-hero" style={`--hero-bg: url('${mareaImages.room}');`}>
+    <div class="page-hero-copy">
+      <p class="eyebrow">Our story</p>
+      <h1>From the coast,<br /><em>with feeling.</em></h1>
+      <p>A small house with a generous table and a view that keeps changing.</p>
+    </div>
+  </section>
+
+  <section class="section-pad">
+    <div class="section-kicker"><span>01</span><span>The house</span></div>
+    <div class="story-grid" style="margin-top: 32px;">
+      <div>
+        <p class="eyebrow">A place to return to</p>
+        <h2>Food with a sense<br />of <em>place.</em></h2>
+      </div>
+      <div class="story-body">
+        <p>Marea House sits close to the water, where morning light turns silver and late afternoon glows warm. It is a restaurant, café and bar built around making guests feel at home.</p>
+        <p>The kitchen follows local catch, market vegetables, bright sauces and open fire.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="story-image-band" style={`background-image:url('${mareaImages.room}')`}>
+    <div class="story-image-caption">
+      <span>Port Alfred · Eastern Cape</span>
+      <strong>The long table is ready.</strong>
+    </div>
+  </section>
+
+  <section class="principles section-pad">
+    <div class="section-kicker"><span>02</span><span>What guides us</span></div>
+    <div class="principle-list">
+      <article class="principle">
+        <span>01</span>
+        <h3>Keep it seasonal.</h3>
+        <p>The best menu listens to the market and the day's catch.</p>
+      </article>
+      <article class="principle">
+        <span>02</span>
+        <h3>Make room.</h3>
+        <p>Always space for one more story, one more plate, one more coffee.</p>
+      </article>
+      <article class="principle">
+        <span>03</span>
+        <h3>Leave people lighter.</h3>
+        <p>Warm, unhurried hospitality remembered long after dessert.</p>
+      </article>
+    </div>
+  </section>
+
+  <section class="quote-section">
+    <p>“Come for the food. Stay because the room makes you forget the time.”</p>
+    <span>Marea House · A coastal restaurant and café</span>
+  </section>
+</MareaDemoLayout>
