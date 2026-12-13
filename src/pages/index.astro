@@ -181,7 +181,7 @@ const professionalServiceJsonLd = {
         </div>
       </div>
       <figure class="home-hero__visual">
-        <img class="home-hero__globe" src="/images/art-directed/africa-network-hero.webp" width="2816" height="1584" alt="Luminous globe with Africa at its centre, illuminated network connections and lime orbital arcs against a black background." fetchpriority="high" decoding="async" />
+        <img class="home-hero__globe" src="/images/art-directed/africa-network-hero.webp" srcset="/images/art-directed/africa-network-hero-960.webp 960w, /images/art-directed/africa-network-hero-1600.webp 1600w" sizes="(max-width: 600px) 130vw, (max-width: 960px) 100vw, 60vw" width="2816" height="1584" alt="Luminous globe with Africa at its centre, illuminated network connections and lime orbital arcs against a black background." fetchpriority="high" decoding="async" />
         <div class="hero-laptop" aria-hidden="true">
           <div class="hero-laptop__screen">
             <div class="hero-laptop__brand"><img src="/brand/symbol.svg" width="34" height="34" alt="" /><span>Straight Up Digital</span></div>
@@ -231,7 +231,7 @@ const professionalServiceJsonLd = {
       <div class="home-solution-grid">
         {solutionTiles.map((tile, index) => (
           <a class="home-solution-tile" href={tile.href}>
-            <img src={tile.image} width="1080" height="720" alt={tile.alt} loading="lazy" decoding="async" />
+            <img src={tile.image} srcset={`${tile.image.replace(".webp", "-600.webp")} 600w, ${tile.image} 1080w`} sizes="(max-width: 700px) 92vw, 400px" width="1080" height="720" alt={tile.alt} loading="lazy" decoding="async" />
             <span class="home-solution-tile__shade" aria-hidden="true"></span>
             <span class="home-solution-tile__content">
               <span class="home-solution-tile__number">0{index + 1} / BUILD OPTIONS</span>
@@ -322,7 +322,7 @@ const professionalServiceJsonLd = {
           <a class="home-concept-card" href={card.href}>
             <div class="home-concept-card__preview">
               <div class="home-concept-card__browser" aria-hidden="true"><i></i><i></i><i></i><span>Concept build</span></div>
-              <img src={card.image} width="1080" height="720" alt={card.alt} loading="lazy" decoding="async" />
+              <img src={card.image} srcset={`${card.image.replace(".webp", "-600.webp")} 600w, ${card.image} 1080w`} sizes="(max-width: 700px) 92vw, 400px" width="1080" height="720" alt={card.alt} loading="lazy" decoding="async" />
               <span class="home-concept-card__label">Concept build</span>
             </div>
             <div class="home-concept-card__copy"><span>{card.category}</span><h3>{card.title}</h3><p>Explore niche scope &amp; FAQs ↗</p></div>

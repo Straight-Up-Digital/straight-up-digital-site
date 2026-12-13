@@ -14,6 +14,8 @@ export default defineConfig({
   compressHTML: true,
   build: {
     format: "directory",
+    // Inline the stylesheet so phones can paint without waiting for a second request.
+    inlineStylesheets: "always",
   },
   integrations: [
     sitemap({

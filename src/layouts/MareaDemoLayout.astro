@@ -1,4 +1,10 @@
 ---
+// Self-hosted: the site security policy blocks fonts from other domains.
+import "@fontsource-variable/manrope";
+import "@fontsource/dm-mono/400.css";
+import "@fontsource/dm-mono/500.css";
+import "@fontsource/dm-serif-display/400.css";
+import "@fontsource/dm-serif-display/400-italic.css";
 import { buildMareaWhatsAppUrl } from "../data/mareaDemo";
 
 interface Props {
@@ -26,12 +32,6 @@ const studioWa = buildMareaWhatsAppUrl(
     <meta name="robots" content="noindex, follow" />
     <meta name="description" content={description} />
     <title>{title}</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Serif+Display:ital@0;1&family=Manrope:wght@400;500;600;700&display=swap"
-      rel="stylesheet"
-    />
     <style>
       :root {
         --navy: #0d1820;
@@ -44,7 +44,7 @@ const studioWa = buildMareaWhatsAppUrl(
         --muted: #687370;
         --line: rgba(23, 36, 43, 0.18);
         --serif: "DM Serif Display", Georgia, serif;
-        --sans: "Manrope", Arial, sans-serif;
+        --sans: "Manrope Variable", Arial, sans-serif;
         --mono: "DM Mono", monospace;
       }
 

@@ -630,7 +630,7 @@ body {
   background-image:
     linear-gradient(90deg,rgba(5,7,5,.98) 0%,rgba(5,7,5,.9) 34%,rgba(5,7,5,.55) 62%,rgba(5,7,5,.28) 100%),
     radial-gradient(44% 92% at 84% 53%,rgba(183,255,0,.16),transparent 71%),
-    url("/images/art-directed/africa-network-hero.webp");
+    url("/images/art-directed/africa-network-hero-1600.webp");
   background-size:cover,cover,min(96vw,1450px) auto;
   background-position:center,center,right -7vw center;
   background-repeat:no-repeat;
@@ -723,7 +723,7 @@ body:not(.has-scrolled) .floating-actions { visibility:hidden; pointer-events:no
     background-image:
       linear-gradient(180deg,rgba(5,7,5,.78) 0%,rgba(5,7,5,.44) 52%,rgba(5,7,5,.72) 100%),
       radial-gradient(44% 92% at 50% 53%,rgba(183,255,0,.13),transparent 71%),
-      url("/images/art-directed/africa-network-hero.webp");
+      url("/images/art-directed/africa-network-hero-1600.webp");
     background-position:center,center,right -100px center;
   }
   .floating-actions { right:16px; left:auto; width:auto; justify-content:flex-end; gap:10px; }
@@ -822,4 +822,9 @@ body:not(.has-scrolled) .floating-actions { visibility:hidden; pointer-events:no
   .home-solution-grid { grid-template-columns: minmax(0, 1fr); }
   .home-solution-tile, .home-solution-tile:last-child { grid-column: auto; min-height: 210px; }
   .home-hero h1 { font-size: clamp(2.35rem, 10.5vw, 3.2rem); }
+}
+
+/* Phones get a much smaller copy of the hero artwork. */
+@media (max-width:600px) {
+  .page-hero { background-image:linear-gradient(180deg,rgba(5,7,5,.78) 0%,rgba(5,7,5,.44) 52%,rgba(5,7,5,.72) 100%),radial-gradient(44% 92% at 50% 53%,rgba(183,255,0,.13),transparent 71%),url("/images/art-directed/africa-network-hero-960.webp"); }
 }
