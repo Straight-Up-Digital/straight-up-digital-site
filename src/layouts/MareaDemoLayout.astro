@@ -1,4 +1,15 @@
 ---
+// Self-hosted: the site security policy blocks fonts from other domains.
+import "@fontsource-variable/manrope";
+import "@fontsource/dm-mono/400.css";
+import "@fontsource/dm-mono/500.css";
+import "@fontsource/dm-serif-display/400.css";
+import "@fontsource/dm-serif-display/400-italic.css";
+import manropeUrl from "@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2?url";
+import serifUrl from "@fontsource/dm-serif-display/files/dm-serif-display-latin-400-normal.woff2?url";
+import serifItalicUrl from "@fontsource/dm-serif-display/files/dm-serif-display-latin-400-italic.woff2?url";
+import monoUrl from "@fontsource/dm-mono/files/dm-mono-latin-400-normal.woff2?url";
+import monoBoldUrl from "@fontsource/dm-mono/files/dm-mono-latin-500-normal.woff2?url";
 import { buildMareaWhatsAppUrl } from "../data/mareaDemo";
 
 interface Props {
@@ -26,13 +37,12 @@ const studioWa = buildMareaWhatsAppUrl(
     <meta name="robots" content="noindex, follow" />
     <meta name="description" content={description} />
     <title>{title}</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Serif+Display:ital@0;1&family=Manrope:wght@400;500;600;700&display=swap"
-      rel="stylesheet"
-    />
-    <style>
+    <link rel="preload" href={manropeUrl} as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href={serifUrl} as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href={serifItalicUrl} as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href={monoUrl} as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href={monoBoldUrl} as="font" type="font/woff2" crossorigin />
+    <style is:global>
       :root {
         --navy: #0d1820;
         --navy-2: #12252e;
@@ -44,7 +54,7 @@ const studioWa = buildMareaWhatsAppUrl(
         --muted: #687370;
         --line: rgba(23, 36, 43, 0.18);
         --serif: "DM Serif Display", Georgia, serif;
-        --sans: "Manrope", Arial, sans-serif;
+        --sans: "Manrope Variable", Arial, sans-serif;
         --mono: "DM Mono", monospace;
       }
 
