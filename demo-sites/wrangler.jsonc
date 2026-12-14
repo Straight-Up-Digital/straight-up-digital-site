@@ -1,0 +1,41 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "soft-flower-5873",
+  "main": "./worker.js",
+  "compatibility_date": "2026-11-16",
+  "account_id": "01dc852dda1f97e5b72df780a3a5a0bd",
+  "workers_dev": false,
+  "preview_urls": false,
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": true
+  },
+  "routes": [
+    {
+      "pattern": "solar.straightupdigital.co.za",
+      "custom_domain": true,
+      "zone_id": "5a208566e74f58203eeeafb3b36e0d35"
+    },
+    {
+      "pattern": "accounting.straightupdigital.co.za",
+      "custom_domain": true,
+      "zone_id": "5a208566e74f58203eeeafb3b36e0d35"
+    },
+    {
+      "pattern": "stay.straightupdigital.co.za",
+      "custom_domain": true,
+      "zone_id": "5a208566e74f58203eeeafb3b36e0d35"
+    },
+    {
+      "pattern": "booking.straightupdigital.co.za",
+      "custom_domain": true,
+      "zone_id": "5a208566e74f58203eeeafb3b36e0d35"
+    },
+    {
+      "pattern": "shop.straightupdigital.co.za",
+      "custom_domain": true,
+      "zone_id": "5a208566e74f58203eeeafb3b36e0d35"
+    }
+  ]
+}
