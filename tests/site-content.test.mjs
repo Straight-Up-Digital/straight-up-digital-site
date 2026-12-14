@@ -273,6 +273,7 @@ test("the intended custom domain is canonical and present in social/business met
   assert.match(layout, /<link rel="canonical" href=\{canonical\}/);
   assert.match(layout, /property="og:url" content=\{canonical\}/);
   assert.match(layout, /name="twitter:card"/);
+  assert.match(layout, /logo-horizontal-dark-640\.webp/);
   assert.match(layout, /areaServed: \{ "@type": "Country", name: "South Africa" \}/);
   assert.doesNotMatch(layout, /PostalAddress|streetAddress|addressLocality|postalCode/);
 });
