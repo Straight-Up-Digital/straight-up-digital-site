@@ -250,7 +250,8 @@ test("brand and founder treatments are larger, responsive and use only supplied 
   assert.match(core, /prefers-reduced-motion/);
   assert.match(core, /data-core-needle/);
   assert.match(core, /needle\.setAttribute\("transform"/);
-  assert.match(home, /africa-network-hero\.webp/);
+  assert.match(home, /africa-network-hero-optimized\.webp/);
+  assert.ok(existsSync(new URL("../public/images/art-directed/africa-network-hero-optimized.webp", import.meta.url)));
   for (const image of [
     "africa-network-hero.webp",
     "clinic-practice.webp",
