@@ -66,7 +66,7 @@ export async function syncPaidCustomerToCrm(env: CloudflareWorkerEnv, input: Pai
   const db = env.CRM_DB;
   if (!db) throw new Error("CRM database is unavailable");
   const emailCandidates = await lookupCandidates(env, TENANT, "email", input.email);
-  const phoneCandidates = await lookupCandidates(env, TENANT, "phone", input.whatsapp);
+  const phoneCandidates = input.whatsapp ? await lookupCandidates(env, TENANT, "phone", input.whatsapp) : [];
   const matches = [...emailCandidates.map((candidate) => ["email", candidate] as const), ...phoneCandidates.map((candidate) => ["phone", candidate] as const)];
   let contactId = "";
   for (const [kind, candidate] of matches) {
@@ -76,7 +76,8 @@ export async function syncPaidCustomerToCrm(env: CloudflareWorkerEnv, input: Pai
   }
 
   const now = new Date().toISOString();
-  const name = contactName(input.name);
+  const customerName = input.name || input.email;
+  const name = contactName(customerName);
   const activeEmail = emailCandidates.find((candidate) => candidate.keyId === env.CRM_PII_ACTIVE_LOOKUP_KEY_ID);
   if (!activeEmail) throw new Error("CRM lookup active key is unavailable");
   const paymentNotes = JSON.stringify({ product_id: input.productId, product: input.product.label, currency: input.currency, purchase_type: input.product.purchaseType, plan_code: input.planCode || "" });
@@ -84,12 +85,16 @@ export async function syncPaidCustomerToCrm(env: CloudflareWorkerEnv, input: Pai
   const statements: D1StatementBinding[] = [];
   const stage = input.productId.startsWith("website-") ? "accepted" : "live";
   let created = false;
+  // A repeat charge on a subscription this customer already has.
+  const isRenewal = Boolean(contactId && input.product.kind === "recurring" && input.planCode
+    && await db.prepare("SELECT 1 AS found FROM crm_recurring_items WHERE tenant_id=? AND id=?")
+      .bind(TENANT, `paystack-recurring-${input.planCode}-${contactId}`).first<{ found: number }>());
 
   if (!contactId) {
     contactId = `paystack-contact-${activeEmail.digest}`;
     created = true;
     const pii: CrmContactPii = {
-      businessName: input.name,
+      businessName: customerName,
       firstName: name.firstName,
       surname: name.surname,
       email: input.email,
@@ -102,19 +107,22 @@ export async function syncPaidCustomerToCrm(env: CloudflareWorkerEnv, input: Pai
     };
     const ciphertext = await encryptPii(env, vaultContext(contactId), JSON.stringify(pii));
     const emailToken = activeToken(env, emailCandidates);
-    const phoneToken = activeToken(env, phoneCandidates);
+    const phoneToken = input.whatsapp ? activeToken(env, phoneCandidates) : "";
     statements.push(db.prepare(`INSERT OR IGNORE INTO crm_contacts (tenant_id,id,business_name,email,phone,lead_status,pipeline_stage,source,next_follow_up_date,consent_text_version,consent_recorded_at,created_at,updated_at)
       VALUES(?,?,?,?,?,'active_client',?,'website_inbound','',?,?,?,?)`).bind(TENANT, contactId, "", emailToken, phoneToken, stage, input.consentTextVersion || "checkout-v1", input.consentRecordedAt || now, now, now));
     statements.push(vaultStatement(db, "contact", contactId, ciphertext, encryptedPiiKeyId(ciphertext), now));
     statements.push(...lookupStatements(db, contactId, "email", emailCandidates, now));
     statements.push(...lookupStatements(db, contactId, "phone", phoneCandidates, now));
-  } else {
+  } else if (!isRenewal) {
     // Never change the lead source: it decides who earns commission. Only move the stage forward.
     statements.push(db.prepare(`UPDATE crm_contacts SET lead_status='active_client',pipeline_stage=CASE WHEN pipeline_stage='live' THEN 'live' ELSE ? END,consent_text_version=?,consent_recorded_at=?,updated_at=? WHERE tenant_id=? AND id=?`).bind(stage, input.consentTextVersion || "checkout-v1", input.consentRecordedAt || now, now, TENANT, contactId));
   }
 
   // Commission: only when this customer already belongs to a rep's lead. Brand new website customers have no rep, so no commission is created.
-  const commission = commissionForProduct(input.productId);
+  let commission = commissionForProduct(input.productId);
+  // The first-month rate is paid once; later months pay the trail. Annual renewals are left for the owner to decide.
+  if (commission && isRenewal && commission.item === "monthly_hosting_first") commission = { ...commission, item: "monthly_hosting_trail" };
+  if (isRenewal && commission?.item === "annual_hosting") commission = null;
   let rep = { assigned: "", tier: "unknown", source: "" };
   if (commission && !created) {
     const owner = await db.prepare("SELECT assigned_user_id,lead_source_tier,source FROM crm_contacts WHERE tenant_id=? AND id=?")

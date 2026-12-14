@@ -470,3 +470,22 @@ test("production webhook rejects verified charges that do not match the server c
     assert.equal(metrics.charges.size, 0);
   }
 });
+
+test("production webhook records a subscription renewal that has no checkout metadata", async () => {
+  const reference = "paystack-renewal-001";
+  const liveKey = ["sk", "live", "synthetic0123456789abcdef"].join("_");
+  const env = { APP_ENV: "production", PAYSTACK_SECRET_KEY: liveKey };
+  const metrics = new MemoryMetricsStore();
+  const calls = [];
+  const body = JSON.stringify({ event: "charge.success", data: {
+    reference, metadata: 0, plan: { plan_code: "PLN_lsgidn4g9jx873d" }, customer: { email: "ada@example.co.za" },
+  } });
+  const response = await handlePaystackWebhook(webhookRequest(body, legacySignature(body, liveKey)), env, {
+    metrics,
+    crm: async (input) => { calls.push(input); return { contactId: "contact-1", duplicate: true }; },
+    fetcher: async () => Response.json({ status: true, data: { reference, domain: "live", status: "success", amount: 12_900, currency: "ZAR", paid_at: new Date(now).toISOString() } }),
+  });
+  assert.equal(response.status, 200);
+  assert.equal(metrics.charges.size, 1);
+  assert.equal(calls[0].productId, "hosting-starter-brand-monthly");
+});

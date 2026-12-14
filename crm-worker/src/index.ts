@@ -622,7 +622,7 @@ async function updateContact(request: Request, session: Session, env: Env, conta
   let vaultIndex = -1;
   if (touchedPii.length || touchedExtra) {
     const pii = await loadContactPii(db, env, contactId);
-    for (const key of touchedPii) (pii as Record<string, string>)[key] = key === "email" ? (body[key] as string).trim().toLowerCase() : (body[key] as string).trim();
+    for (const key of touchedPii) (pii as unknown as Record<string, string>)[key] = key === "email" ? (body[key] as string).trim().toLowerCase() : (body[key] as string).trim();
     if (touchedExtra) {
       const cleaned = sanitizeExtra(body.extra) as { value: Record<string, string | number | boolean> };
       const merged: Record<string, string | number | boolean> = { ...(pii.extra || {}), ...cleaned.value };

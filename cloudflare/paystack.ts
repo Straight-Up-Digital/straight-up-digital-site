@@ -613,7 +613,10 @@ async function handleProductionMetricsWebhook(request: Request, env: CloudflareW
   const planCode = nestedString(plan, "plan_code") ?? nestedString(event.data, "plan_code");
   const metadata = isRecord(event.data.metadata) ? event.data.metadata : null;
   const customer = isRecord(event.data.customer) ? event.data.customer : null;
-  const productId = nestedString(metadata, "product_id") || "";
+  // Subscription renewals usually arrive without our checkout metadata, so fall back to the plan code.
+  const metadataProductId = nestedString(metadata, "product_id") || "";
+  const productId = metadataProductId
+    || (planCode ? Object.keys(LIVE_CATALOGUE).find((id) => LIVE_CATALOGUE[id].planCode === planCode) || "" : "");
   const product = LIVE_CATALOGUE[productId];
   if (!product || transaction.amount !== product.amountSubunit || (product.kind === "recurring" && planCode !== product.planCode) || (product.kind === "once_off" && planCode)) {
     return jsonResponse({ ok: false, code: "catalogue_mismatch" }, 422);
@@ -624,7 +627,8 @@ async function handleProductionMetricsWebhook(request: Request, env: CloudflareW
       const name = nestedString(metadata, "customer_name") || [nestedString(customer, "first_name"), nestedString(customer, "last_name")].filter(Boolean).join(" ");
       const whatsapp = nestedString(metadata, "customer_whatsapp") || nestedString(customer, "phone") || "";
       const email = nestedString(customer, "email") || "";
-      if (!name || !whatsapp || !validEmail(email)) throw new Error("verified_payment_customer_details_missing");
+      // A renewal is matched to the existing customer by email, so name and WhatsApp may be missing.
+      if ((metadataProductId && (!name || !whatsapp)) || !validEmail(email)) throw new Error("verified_payment_customer_details_missing");
       await deps.crm({ name, whatsapp, email, reference, amountSubunit: transaction.amount, currency: "ZAR", paidAt: transaction.paidAt || occurredAt, productId, product, planCode, consentTextVersion: nestedString(metadata, "consent_text_version") || "checkout-v1", consentRecordedAt: transaction.paidAt || occurredAt });
     }
     console.log(JSON.stringify({ event: "paystack_revenue_recorded", entry_point: "paystack_webhook", reference, duplicate: stored === "duplicate", amount_subunit: transaction.amount, plan_code: planCode }));

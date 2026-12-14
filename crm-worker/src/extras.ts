@@ -130,7 +130,7 @@ export async function extrasApi(request: Request, path: string, method: string, 
     const rows = Array.isArray(body?.rows) ? (body?.rows as unknown[]) : null;
     if (!rows || rows.length < 1 || rows.length > 500) return fail(400, "Send between 1 and 500 rows");
     const seen = new Set<string>();
-    const out = [];
+    const out: { row: number; status: string; reason: string }[] = [];
     for (let i = 0; i < rows.length; i++) {
       const r = (rows[i] && typeof rows[i] === "object" ? rows[i] : {}) as Record<string, unknown>;
       const name = typeof r.businessName === "string" ? r.businessName.trim() : "";

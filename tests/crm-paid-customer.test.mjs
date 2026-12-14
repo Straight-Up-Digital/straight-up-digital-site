@@ -5,7 +5,8 @@ import { piiEnv } from "./crm-pii-test-helpers.mjs";
 import { LIVE_CATALOGUE } from "../cloudflare/paystack.ts";
 
 class PaidCustomerD1 {
-  constructor({ existingContactId = null } = {}) {
+  constructor({ existingContactId = null, existingSubscription = false } = {}) {
+    this.existingSubscription = existingSubscription;
     this.existingContactId = existingContactId;
     this.statements = [];
   }
@@ -22,6 +23,8 @@ class PaidCustomerD1 {
         if (sql.includes("FROM crm_pii_lookup_hashes") && db.existingContactId) {
           return { entity_id: db.existingContactId };
         }
+        if (sql.includes("FROM crm_recurring_items") && db.existingSubscription) return { found: 1 };
+        if (sql.includes("SELECT assigned_user_id")) return { assigned_user_id: "rep-1", lead_source_tier: "tier1", source: "manual" };
         return null;
       },
       async run() {
@@ -223,4 +226,19 @@ test("a rep's existing lead who pays online gets the right commission line, rep,
   const payment = base.batches[0].find((s) => /INTO crm_payments/u.test(s.sql));
   assert.ok(payment.values.includes("once_off") && payment.values.includes("rep-1") && payment.values.includes("tier1") && payment.values.includes("google_maps"));
   assert.ok(payment.values.some((v) => typeof v === "number" && v > 0 && v !== LIVE_CATALOGUE[bundleId].amountSubunit), "bundle list split present");
+});
+
+test("a renewal pays the trail rate, not the first-month rate, and leaves consent alone", async () => {
+  for (const [existingSubscription, expected] of [[false, "monthly_hosting_first"], [true, "monthly_hosting_trail"]]) {
+    const db = new PaidCustomerD1({ existingContactId: "contact-1", existingSubscription });
+    const productId = "hosting-starter-brand-monthly";
+    const product = LIVE_CATALOGUE[productId];
+    await syncPaidCustomerToCrm(env(db), recurringInput({
+      productId, product, planCode: product.planCode, amountSubunit: product.amountSubunit,
+      ...(existingSubscription ? { name: "", whatsapp: "" } : {}),
+    }));
+    const payment = db.statements.find((s) => s.sql.includes("INSERT OR IGNORE INTO crm_payments"));
+    assert.ok(payment.values.includes(expected), `expected ${expected}`);
+    assert.equal(db.statements.some((s) => s.sql.startsWith("UPDATE crm_contacts")), !existingSubscription);
+  }
 });
