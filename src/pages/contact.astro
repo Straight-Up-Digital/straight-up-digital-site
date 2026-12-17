@@ -1,7 +1,7 @@
 ---
 import BaseLayout from "../layouts/BaseLayout.astro";
 import EnquiryForm from "../components/EnquiryForm.astro";
-import { contact, site } from "../data/site";
+import { buildWhatsAppUrl, contact, site } from "../data/site";
 
 const description =
   "Ask for a free website audit or a quote. Tell us what isn't working and send your website address, and a real person will reply with a clear next step.";
@@ -52,6 +52,11 @@ const details = [
             <li>We reply with a clear next step or a question we need answered.</li>
             <li>If work is involved, the scope, cost and timing arrive in writing.</li>
           </ol>
+        </div>
+
+        <div class="info-panel">
+          <h3>Prefer WhatsApp?</h3>
+          <p style="margin: 0;"><a class="btn btn--secondary" href={buildWhatsAppUrl("my business")} target="_blank" rel="noopener noreferrer" data-track-event="whatsapp_click">Chat on WhatsApp</a></p>
         </div>
 
         <div class="info-panel">

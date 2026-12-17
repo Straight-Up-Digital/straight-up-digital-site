@@ -47,45 +47,90 @@ const serviceJsonLd = services.map((service) => ({
         </div>
       </div>
       <p class="page-hero__lede">
-        Open any service to see who it is for, what you get and what it costs. Not sure what you need? The free audit tells you what is worth doing first.
+        Not sure what you need? Start with the free audit. It shows you what is worth doing first.
       </p>
     </div>
   </section>
 
-  <section class="section ivory" aria-labelledby="service-catalog-title">
+  <section class="section" aria-labelledby="group-01">
     <div class="container">
       <div class="section-head">
         <div>
-          <p class="kicker"><span>01</span> Choose a service</p>
-          <h2 class="h2" id="service-catalog-title" style="margin-top: 14px;">Start with the work you need.</h2>
+          <p class="kicker"><span>01</span> Start free</p>
+          <h2 class="h2" id="group-01" style="margin-top: 14px;">Find out what needs fixing.</h2>
         </div>
-        <p class="body">Open a card to see who the service is for, what's included and how to get started.</p>
+        <p class="body">The audit costs nothing and you're not committing to anything.</p>
       </div>
-
-      <div class="service-catalog" aria-label="Service options">
+      <div class="service-catalog">
         {
-          services.map((service) => (
+          services.filter((service) => ["digital-presence-audits", "online-reputation-and-review-checks"].includes(service.slug)).map((service) => (
             <a class="service-catalog__card" href={`/services/${service.slug}`}>
-              <span class:list={["status", `status--${service.status}`]}>
-                {serviceStatusMeta[service.status].label}
-              </span>
+              <span class:list={["status", `status--${service.status}`]}>{serviceStatusMeta[service.status].label}</span>
               <h3>{service.title}</h3>
               <p>{service.summary}</p>
               <span class="service-catalog__link">See details <span aria-hidden="true">→</span></span>
             </a>
           ))
         }
-        <a class="service-catalog__card service-catalog__card--feature" href="/pricing#monthly-support">
-          <span class="pricing-label">Monthly support plans</span>
-          <h3>Monthly support plans</h3>
-          <p>Compare the existing support levels, what each includes and its monthly price.</p>
-          <span class="service-catalog__link">See monthly plans <span aria-hidden="true">→</span></span>
-        </a>
+      </div>
+    </div>
+  </section>
+
+  <section class="section ivory" aria-labelledby="group-02">
+    <div class="container">
+      <div class="section-head">
+        <div>
+          <p class="kicker"><span>02</span> Once-off builds and fixes</p>
+          <h2 class="h2" id="group-02" style="margin-top: 14px;">Pay once for a defined job.</h2>
+        </div>
+        <p class="body">Fixed prices where we can, a written quote where we can't.</p>
+      </div>
+      <div class="service-catalog">
+        {
+          services.filter((service) => ["website-design-and-development", "website-improvements-and-on-page-seo", "google-business-profile-support", "content-and-social-media-support"].includes(service.slug)).map((service) => (
+            <a class="service-catalog__card" href={`/services/${service.slug}`}>
+              <span class:list={["status", `status--${service.status}`]}>{serviceStatusMeta[service.status].label}</span>
+              <h3>{service.title}</h3>
+              <p>{service.summary}</p>
+              <span class="service-catalog__link">See details <span aria-hidden="true">→</span></span>
+            </a>
+          ))
+        }
+      </div>
+    </div>
+  </section>
+
+  <section class="section" aria-labelledby="group-03">
+    <div class="container">
+      <div class="section-head">
+        <div>
+          <p class="kicker"><span>03</span> Monthly plans</p>
+          <h2 class="h2" id="group-03" style="margin-top: 14px;">Email, hosting and ongoing help.</h2>
+        </div>
+        <p class="body">Billed monthly, or yearly for hosting.</p>
+      </div>
+      <div class="service-catalog">
+        {
+          services.filter((service) => ["managed-hosting-and-domains"].includes(service.slug)).map((service) => (
+            <a class="service-catalog__card" href={`/services/${service.slug}`}>
+              <span class:list={["status", `status--${service.status}`]}>{serviceStatusMeta[service.status].label}</span>
+              <h3>{service.title}</h3>
+              <p>{service.summary}</p>
+              <span class="service-catalog__link">See details <span aria-hidden="true">→</span></span>
+            </a>
+          ))
+        }
         <a class="service-catalog__card service-catalog__card--feature" href="/pricing#hosting-packages">
           <span class="pricing-label">Hosting plans</span>
-          <h3>Choose email and domain support</h3>
-          <p>Compare mailboxes, storage and domain options, billed monthly or annually.</p>
+          <h3>Compare email and hosting prices</h3>
+          <p>Three plans from R129 a month, or yearly for two months free.</p>
           <span class="service-catalog__link">Compare hosting plans <span aria-hidden="true">→</span></span>
+        </a>
+        <a class="service-catalog__card service-catalog__card--feature" href="/pricing#monthly-support">
+          <span class="pricing-label">Monthly support</span>
+          <h3>Care and support plans</h3>
+          <p>Five levels from R249 a month, with hosting included.</p>
+          <span class="service-catalog__link">Compare support plans <span aria-hidden="true">→</span></span>
         </a>
       </div>
     </div>

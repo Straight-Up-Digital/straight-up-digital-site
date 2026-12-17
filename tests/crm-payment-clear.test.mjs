@@ -6,7 +6,7 @@ import { encryptedUser, piiEnv } from "./crm-pii-test-helpers.mjs";
 const hex = bytes => [...new Uint8Array(bytes)].map(x => x.toString(16).padStart(2, "0")).join("");
 const sha = async value => hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)));
 const terms = {
-  once_off_bps: 3500, annual_hosting_bps: 3000, monthly_hosting_first_bps: 10000,
+  once_off_bps: 3500, annual_hosting_bps: 3000, monthly_hosting_first_bps: 2000,
   monthly_hosting_trail_bps: 2000, retainer_trail_bps: 2000,
   audit_conversion_bonus_cents: 20000, audit_conversion_days: 30,
   tier3_multiplier_bps: 5000, clawback_days: 60, payout_day: 7,

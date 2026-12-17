@@ -35,7 +35,7 @@ export const steps: Step[] = [
     number: "04",
     title: "You get a clear report",
     client: "Read it in your own time, in plain English.",
-    we: "Explain the scores and how sure we are, then walk you through what to do first.",
+    we: "Explain what we found and how sure we are, then walk you through what to do first.",
     short: "You get a plain report with the next actions in order.",
   },
   {

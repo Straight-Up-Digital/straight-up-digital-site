@@ -114,7 +114,8 @@ export function calculateCommission(input: CommissionInput): CommissionResult {
   const standardRate: Record<CommissionItem, number> = {
     once_off: a.terms.once_off_bps,
     annual_hosting: a.terms.annual_hosting_bps,
-    monthly_hosting_first: a.terms.monthly_hosting_first_bps,
+    // There is no special first-month rate: every monthly hosting payment pays the same flat rate.
+    monthly_hosting_first: a.terms.monthly_hosting_trail_bps,
     monthly_hosting_trail: a.terms.monthly_hosting_trail_bps,
     retainer_trail: a.terms.retainer_trail_bps,
   };

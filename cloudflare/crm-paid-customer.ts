@@ -120,8 +120,7 @@ export async function syncPaidCustomerToCrm(env: CloudflareWorkerEnv, input: Pai
 
   // Commission: only when this customer already belongs to a rep's lead. Brand new website customers have no rep, so no commission is created.
   let commission = commissionForProduct(input.productId);
-  // The first-month rate is paid once; later months pay the trail. Annual renewals are left for the owner to decide.
-  if (commission && isRenewal && commission.item === "monthly_hosting_first") commission = { ...commission, item: "monthly_hosting_trail" };
+  // Reps earn nothing on annual hosting renewals.
   if (isRenewal && commission?.item === "annual_hosting") commission = null;
   let rep = { assigned: "", tier: "unknown", source: "" };
   if (commission && !created) {

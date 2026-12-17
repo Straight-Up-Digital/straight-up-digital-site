@@ -6,7 +6,7 @@ const agreement = (userId = "synthetic-rep-1") => ({
   id: "synthetic-agreement-1", version: "2026-11", userId, verifiedAt: "2026-11-01T00:00:00.000Z",
   effectiveFrom: "2026-11-01", active: true,
   terms: {
-    once_off_bps: 3500, annual_hosting_bps: 3000, monthly_hosting_first_bps: 10000,
+    once_off_bps: 3500, annual_hosting_bps: 3000, monthly_hosting_first_bps: 2000,
     monthly_hosting_trail_bps: 2000, retainer_trail_bps: 2000,
     audit_conversion_bonus_cents: 20000, audit_conversion_days: 30,
     tier3_multiplier_bps: 5000, clawback_days: 60, payout_day: 7,
@@ -65,13 +65,13 @@ test("invalid agreement dates and ambiguous payment timestamps cannot calculate 
   assert.deepEqual(calculateCommission(base({ clearedAt: "2026-11-25T12:00:00" })), { eligible: false, reason: "cleared_payment_required" });
 });
 
-test("annual hosting, month-one hosting, hosting trail, and retainer trail use their own verified rates", () => {
+test("annual hosting, every monthly hosting payment, and retainer trail use their own verified rates", () => {
   const annual = calculateCommission(base({ item: "annual_hosting", amountCents: 129000 }));
   const first = calculateCommission(base({ item: "monthly_hosting_first", amountCents: 12900 }));
   const trail = calculateCommission(base({ item: "monthly_hosting_trail", amountCents: 12900 }));
   const retainer = calculateCommission(base({ item: "retainer_trail", amountCents: 100000 }));
   assert.equal(annual.eligible && annual.baseCommissionCents, 38700);
-  assert.equal(first.eligible && first.baseCommissionCents, 12900);
+  assert.equal(first.eligible && first.baseCommissionCents, 2580);
   assert.equal(trail.eligible && trail.baseCommissionCents, 2580);
   assert.equal(retainer.eligible && retainer.baseCommissionCents, 20000);
 });

@@ -28,7 +28,7 @@ const homeProductCards = [
     price: `${zar(Math.min(...websiteBuildPrices))} to ${zar(Math.max(...websiteBuildPrices))}`,
     cadence: "once-off",
     description: "Six set packages, from a one-page starter to a small online shop.",
-    note: "Pay 50% to start and 50% at launch, after preview.",
+    note: `Hosting is separate, from ${zar(hostingMonthlyFrom)}/month.`,
     href: "/services/website-design-and-development#website-packages",
     action: "Compare all six builds",
   },
@@ -62,7 +62,7 @@ const homeProductCards = [
     cadence: `per month, up to ${zar(supportMonthlyTo)}`,
     description: "Five monthly plans, from simple website care to hands-on help with everything online.",
     note: "Check what each plan includes before you get in touch.",
-    href: "/pricing#support-packages",
+    href: "/pricing#monthly-support",
     action: "Compare care plans",
   },
 ];
@@ -82,7 +82,7 @@ const solutionTiles = [
     alt: "A tablet showing a minimalist homeware catalogue beside ceramic objects and folded fabric.",
     detail: "A small catalogue, basic cart and orders by WhatsApp or email.",
     price: `${zar(packageBySlug("online-shop")!.priceZar)} once-off`,
-    href: "/services/website-design-and-development#package-online-shop",
+    href: "/small-business-ecommerce-south-africa/",
   },
   {
     title: "Guest houses & stays",
@@ -90,7 +90,7 @@ const solutionTiles = [
     alt: "A light-filled guest room with a stone wall and a view across coastal greenery.",
     detail: "Rooms, facilities, location and links to an existing booking site.",
     price: `${zar(packageBySlug("guesthouse")!.priceZar)} once-off`,
-    href: "/services/website-design-and-development#package-guesthouse",
+    href: "/guest-house-websites-south-africa/",
   },
   {
     title: "Restaurants & cafés",
@@ -98,45 +98,14 @@ const solutionTiles = [
     alt: "A plated restaurant dish with seafood, herbs and vegetables.",
     detail: "Menu, opening hours, map, photos and a WhatsApp button.",
     price: `${zar(packageBySlug("restaurant-cafe")!.priceZar)} once-off`,
-    href: "/services/website-design-and-development#package-restaurant-cafe",
-  },
-  {
-    title: "Clinics & professionals",
-    image: "/images/art-directed/clinic-practice.webp",
-    alt: "A calm independent healthcare practice room with consultation seating and examination equipment.",
-    detail: "What you offer and how to book or get in touch, scoped to suit your practice.",
-    price: "Custom quote",
-    href: "/services/website-design-and-development#specialist-builds-title",
-  },
-];
-
-const conceptCards = [
-  {
-    title: "Guest-stay information",
-    category: "Concept Build · Accommodation",
-    image: "/images/art-directed/guest-house.webp",
-    alt: "A guest-room visual for a guest house and B&B website concept build.",
-    href: "/guest-house-websites-south-africa/",
-  },
-  {
-    title: "Menu and enquiries",
-    category: "Concept Build · Restaurant & Café",
-    image: "/images/art-directed/restaurant.webp",
-    alt: "A restaurant-dining visual for a restaurant and café website concept build.",
     href: "/restaurant-websites-south-africa/",
   },
   {
-    title: "Product catalogue",
-    category: "Concept Build · Online Shop",
-    image: "/images/art-directed/online-shop.webp",
-    alt: "A homeware catalogue shown on a tablet for a small online-shop concept build.",
-    href: "/small-business-ecommerce-south-africa/",
-  },
-  {
-    title: "Practice information",
-    category: "Concept Build · Bookings & Appointments",
+    title: "Bookings & appointments",
     image: "/images/art-directed/clinic-practice.webp",
-    alt: "A consultation room for a bookings and appointments website concept build.",
+    alt: "A calm independent healthcare practice room with consultation seating and examination equipment.",
+    detail: "For clinics, salons and consultants who want customers to request a time.",
+    price: `${zar(packageBySlug("booking-site")!.priceZar)} once-off`,
     href: "/bookings-appointments-websites-south-africa/",
   },
 ];
@@ -226,7 +195,7 @@ const professionalServiceJsonLd = {
           <p class="kicker"><span>01</span> Website solutions</p>
           <h2 id="solutions-title">Start with the kind of site you need.</h2>
         </div>
-        <p>Pick the one closest to your business. Each package shows exactly what you get, and anything extra is quoted before we start.</p>
+        <p>Pick the one closest to your business. These are once-off build prices. Hosting is billed separately from {zar(hostingMonthlyFrom)}/month, or bundle the first year and save 5%.</p>
       </div>
       <div class="home-solution-grid">
         {solutionTiles.map((tile, index) => (
@@ -238,15 +207,16 @@ const professionalServiceJsonLd = {
               <strong>{tile.title}</strong>
               <span class="home-solution-tile__detail">{tile.detail}</span>
               <span class="home-solution-tile__price">{tile.price}</span>
-              <span class="home-solution-tile__link">Explore option <span aria-hidden="true">↗</span></span>
+              <span class="home-solution-tile__link">See what you get <span aria-hidden="true">↗</span></span>
             </span>
           </a>
         ))}
       </div>
+      <p class="home-inline-note">Want to see the work first? <a href="/examples/">Open a live demo for each package</a>. For something bigger, see <a href="/services/website-design-and-development#specialist-builds-title">custom builds</a>.</p>
       <div class="home-package-rail" id="hosting-and-bundles">
         <div class="home-package-rail__copy">
           <strong>What you see is what you pay.</strong>
-          <span>Standalone websites are paid 50% to start and 50% at launch, after you've seen a preview. Bundles are paid upfront and include your first year of hosting.</span>
+          <span>Standalone websites are paid 50% to start and 50% at launch, after you've seen a preview, and hosting is billed separately. Bundles are paid upfront and include your first year of hosting.</span>
         </div>
         <a href="/services/website-design-and-development#website-packages">Compare all six website builds <span aria-hidden="true">↗</span></a>
         <a href="/bundles#bundle-packages">View website + hosting bundles <span aria-hidden="true">↗</span></a>
@@ -305,31 +275,6 @@ const professionalServiceJsonLd = {
         <strong>PROUDLY SOUTH AFRICAN</strong>
         <p>Online support for businesses across South Africa.</p>
       </div>
-    </div>
-  </section>
-
-  <section class="section home-concepts" id="examples" aria-labelledby="concepts-title">
-    <div class="container">
-      <div class="home-section-head">
-        <div>
-          <p class="kicker"><span>04</span> Concept Builds &amp; Previews</p>
-          <h2 id="concepts-title">Concept builds shaped around how customers buy.</h2>
-        </div>
-        <p>Purpose-built concept directions by industry—tailored to your brand, content and workflow when you commission a build.</p>
-      </div>
-      <div class="home-concept-grid">
-        {conceptCards.map((card) => (
-          <a class="home-concept-card" href={card.href}>
-            <div class="home-concept-card__preview">
-              <div class="home-concept-card__browser" aria-hidden="true"><i></i><i></i><i></i><span>Concept build</span></div>
-              <img src={card.image} srcset={`${card.image.replace(".webp", "-600.webp")} 600w, ${card.image} 1080w`} sizes="(max-width: 700px) 92vw, 400px" width="1080" height="720" alt={card.alt} loading="lazy" decoding="async" />
-              <span class="home-concept-card__label">Concept build</span>
-            </div>
-            <div class="home-concept-card__copy"><span>{card.category}</span><h3>{card.title}</h3><p>Explore niche scope &amp; FAQs ↗</p></div>
-          </a>
-        ))}
-      </div>
-      <p class="home-inline-note">Browse the fixed-scope builds and specialist website options <a href="/services/website-design-and-development#website-packages">on the website packages page</a>.</p>
     </div>
   </section>
 

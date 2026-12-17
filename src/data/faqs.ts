@@ -50,17 +50,12 @@ export const pricingFaqs: Faq[] = [
   {
     question: "Is the digital presence audit really free?",
     answer:
-      "Yes. The audit and scorecard are free. If you want us to fix the gaps we find, the optional Audit Fix Package is R40 per missing point, and we confirm the exact scope and total in a written quote first.",
+      "Yes. The audit and report are free. If you want us to fix the gaps we find, the optional Audit Fix Package is R40 per missing point, and we confirm the exact scope and total in a written quote first.",
   },
   {
     question: "How do I get a quote?",
     answer:
-      "Pick a website package and send an enquiry from its card, or just tell us what you need. We confirm the scope, total and timing in writing before work starts. Standalone websites are paid 50% to start and 50% at launch, after you've seen a preview. Discounted bundles are paid in full once-off and include the first year of hosting, which then renews annually.",
-  },
-  {
-    question: "How can I pay for hosting?",
-    answer:
-      "You can pay monthly or yearly using the secure checkout on the approved plan card. The yearly price works out to two months free compared with 12 monthly payments. Custom work is quoted first.",
+      "Fixed-price packages can be paid online without a quote. For anything custom, send an enquiry and tell us what you need. We confirm the scope, total and timing in writing before work starts.",
   },
   {
     question: "What if I only need one fix?",
@@ -75,7 +70,7 @@ export const pricingFaqs: Faq[] = [
   {
     question: "How do I request a hosting plan?",
     answer:
-      "Choose Starter Brand, Business Pro or Team Unlimited, then pick monthly or yearly billing and continue to secure checkout. We confirm your start date by email. Custom work is quoted first.",
+      "Choose Starter Brand, Business Pro or Team Unlimited and pay monthly or yearly through secure checkout. The yearly price gives you two months free. We confirm your start date by email.",
   },
   {
     question: "Is hosting included in the monthly retainers?",
@@ -85,7 +80,7 @@ export const pricingFaqs: Faq[] = [
   {
     question: "Is the website build a once-off cost?",
     answer:
-      "Yes. The once-off prices are One-Page Starter R1,500; Five-Page Business R3,500; Restaurant & Café R3,950; Guest House & Stay R4,500; Bookings & Appointments R5,500; and Small Online Shop R7,500. Each price covers the scope on its package card. Standalone builds are paid 50% to start and 50% at launch, after you've seen a preview. A discounted bundle is paid in full once-off and includes the first year of hosting, which then renews annually. Hosting is separate for standalone builds. Approved fixed-price options have online checkout. Custom work is quoted first.",
+      "Yes. The once-off prices are One-Page Starter R1,500; Five-Page Business R3,500; Restaurant & Café R3,950; Guest House & Stay R4,500; Bookings & Appointments R5,500; and Small Online Shop R7,500. Hosting is separate for standalone builds. Approved fixed-price options have online checkout. Custom work is quoted first.",
   },
   {
     question: "What is not included?",

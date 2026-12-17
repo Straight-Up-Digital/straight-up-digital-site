@@ -7,8 +7,7 @@
   const fields = [
     ['once_off_bps', 'Once-off commission (basis points)'],
     ['annual_hosting_bps', 'Annual hosting commission (basis points)'],
-    ['monthly_hosting_first_bps', 'First monthly hosting payment (basis points)'],
-    ['monthly_hosting_trail_bps', 'Monthly hosting trail (basis points)'],
+    ['monthly_hosting_trail_bps', 'Monthly hosting, every payment including the first (basis points)'],
     ['retainer_trail_bps', 'Retainer trail (basis points)'],
     ['audit_conversion_bonus_cents', 'Audit conversion bonus (cents)'],
     ['audit_conversion_days', 'Audit conversion window (days)'],
@@ -19,7 +18,6 @@
   const proposedTerms = {
     once_off_bps: 3500,
     annual_hosting_bps: 3000,
-    monthly_hosting_first_bps: 10000,
     monthly_hosting_trail_bps: 2000,
     retainer_trail_bps: 2000,
     audit_conversion_bonus_cents: 20000,
@@ -111,6 +109,8 @@
       if (form.matches('[data-agreement-create]')) {
         const values = Object.fromEntries(new FormData(form));
         const agreementTerms = Object.fromEntries(fields.map(([name]) => [name, Number(values[name])]));
+        // Stored for compatibility: the first month is paid at the same flat rate as every other month.
+        agreementTerms.monthly_hosting_first_bps = agreementTerms.monthly_hosting_trail_bps;
         await api('/admin/commission-agreements', { method: 'POST', body: JSON.stringify({
           userId: values.userId, reference: values.reference, version: values.version,
           effectiveFrom: values.effectiveFrom, effectiveTo: values.effectiveTo || '',

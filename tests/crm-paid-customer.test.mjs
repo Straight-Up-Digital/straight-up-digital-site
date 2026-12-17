@@ -197,7 +197,7 @@ test("every sellable product maps to a commission line, and an assigned rep's cu
   const { commissionForProduct } = await import("../cloudflare/commission-map.ts");
   for (const id of Object.keys(LIVE_CATALOGUE)) assert.ok(commissionForProduct(id), `${id} has no commission line`);
   assert.equal(commissionForProduct("website-five-page-business-deposit").item, "once_off");
-  assert.equal(commissionForProduct("hosting-business-pro-monthly").item, "monthly_hosting_first");
+  assert.equal(commissionForProduct("hosting-business-pro-monthly").item, "monthly_hosting_trail");
   assert.equal(commissionForProduct("hosting-business-pro-annual").item, "annual_hosting");
   assert.equal(commissionForProduct("retainer-basic-care-monthly").item, "retainer_trail");
   const bundleId = Object.keys(LIVE_CATALOGUE).find((id) => id.startsWith("bundle-build-"));
@@ -228,8 +228,8 @@ test("a rep's existing lead who pays online gets the right commission line, rep,
   assert.ok(payment.values.some((v) => typeof v === "number" && v > 0 && v !== LIVE_CATALOGUE[bundleId].amountSubunit), "bundle list split present");
 });
 
-test("a renewal pays the trail rate, not the first-month rate, and leaves consent alone", async () => {
-  for (const [existingSubscription, expected] of [[false, "monthly_hosting_first"], [true, "monthly_hosting_trail"]]) {
+test("monthly hosting pays the same flat rate on the first payment and on renewals, and renewals leave consent alone", async () => {
+  for (const [existingSubscription, expected] of [[false, "monthly_hosting_trail"], [true, "monthly_hosting_trail"]]) {
     const db = new PaidCustomerD1({ existingContactId: "contact-1", existingSubscription });
     const productId = "hosting-starter-brand-monthly";
     const product = LIVE_CATALOGUE[productId];

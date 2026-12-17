@@ -5,7 +5,7 @@ import worker from "../crm-worker/src/index.ts";
 import { encryptedUser, piiEnv } from "./crm-pii-test-helpers.mjs";
 
 const terms = {
-  once_off_bps: 3500, annual_hosting_bps: 3000, monthly_hosting_first_bps: 10000,
+  once_off_bps: 3500, annual_hosting_bps: 3000, monthly_hosting_first_bps: 2000,
   monthly_hosting_trail_bps: 2000, retainer_trail_bps: 2000,
   audit_conversion_bonus_cents: 20000, audit_conversion_days: 30,
   tier3_multiplier_bps: 5000, clawback_days: 60, payout_day: 7,
@@ -16,6 +16,7 @@ const agreementUi = readFileSync(new URL("../crm-worker/public/owner-agreements.
 
 test("owner agreement form proposes draft rates without bypassing signed-agreement verification", () => {
   for (const [term, value] of Object.entries(terms)) {
+    if (term === "monthly_hosting_first_bps") continue; // set from the monthly hosting rate on save
     assert.match(agreementUi, new RegExp(`${term}: ${value}`, "u"));
   }
   assert.match(agreementUi, /prefilled values are a proposed schedule matching the supplied draft, not an active agreement/u);

@@ -21,7 +21,8 @@ export function commissionForProduct(productId: string): ProductCommission | nul
   if (productId.startsWith("edit-")) return plain("once_off");
   if (productId === "addon-email-migration") return plain("once_off");
   if (productId.startsWith("hosting-") && productId.endsWith("-annual")) return plain("annual_hosting");
-  if (productId.startsWith("hosting-") && productId.endsWith("-monthly")) return plain("monthly_hosting_first");
+  // Monthly hosting pays one flat rate from the first payment, for as long as payments keep coming in.
+  if (productId.startsWith("hosting-") && productId.endsWith("-monthly")) return plain("monthly_hosting_trail");
   if (productId === "addon-extra-domain-annual") return plain("annual_hosting");
   if (productId === "addon-extra-storage-monthly") return plain("monthly_hosting_trail");
   if (productId.startsWith("retainer-")) return plain("retainer_trail");
