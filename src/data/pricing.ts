@@ -63,7 +63,7 @@ export const hostingPlans: HostingPlan[] = [
     priceMonthlyZar: 249,
     priceAnnualZar: 2490,
     headline: "Reliable, secure company email built for growing South African teams.",
-    bestFor: "Small businesses, contractors and local teams with 3–10 staff members.",
+    bestFor: "Small businesses, contractors and local teams with 3 to 10 staff members.",
     whatYouGet: [
       "A .co.za domain with annual registration and renewal managed for you",
       "Up to 10 custom mailboxes for your team and departments",
@@ -220,7 +220,7 @@ export const auditFixPackage = {
   name: "Audit Fix Package",
   pricePerMissingPointZar: 40,
   description:
-    "Pay only for gaps tied to your free audit score. The quote is based on the verified missing points and agreed fix scope.",
+    "Pay only for gaps found in your free audit. The quote is based on the verified missing points and agreed fix scope.",
   deliverables: [
     "Resolution of technical and listing gaps identified in the audit",
     "On-page title, heading and metadata cleanup",

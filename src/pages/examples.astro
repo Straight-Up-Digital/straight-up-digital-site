@@ -1,0 +1,63 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import CtaBand from "../components/CtaBand.astro";
+import { websiteBuildPackages } from "../data/pricing";
+
+const description =
+  "Open a live demo for each website package: one-page starter, five-page business, restaurant, guest house, bookings and online shop.";
+const price = (slug: string) => `R${websiteBuildPackages.find((item) => item.slug === slug)!.priceZar.toLocaleString("en-ZA")}`;
+const demos = [
+  { title: "One-Page Starter", slug: "one-page-starter", for: "Electrician and solar installer", href: "https://solar.straightupdigital.co.za/", info: "/services/website-design-and-development#package-one-page-starter" },
+  { title: "Five-Page Business", slug: "five-page-business", for: "Accounting and advisory firm", href: "https://accounting.straightupdigital.co.za/", info: "/services/website-design-and-development#package-five-page-business" },
+  { title: "Restaurant & Café", slug: "restaurant-cafe", for: "Restaurant with menu and table requests", href: "/demos/restaurant-cafe/", info: "/restaurant-websites-south-africa/" },
+  { title: "Guest House & Stay", slug: "guesthouse", for: "Riverside guest house", href: "https://stay.straightupdigital.co.za/", info: "/guest-house-websites-south-africa/" },
+  { title: "Bookings & Appointments", slug: "booking-site", for: "Hair studio taking bookings", href: "https://booking.straightupdigital.co.za/", info: "/bookings-appointments-websites-south-africa/" },
+  { title: "Small Online Shop", slug: "online-shop", for: "Coffee roastery and pantry shop", href: "https://shop.straightupdigital.co.za/", info: "/small-business-ecommerce-south-africa/" },
+];
+---
+
+<BaseLayout title="Live Website Demos | Straight Up Digital" description={description} canonicalPath="/examples">
+  <section class="page-hero">
+    <div class="container page-hero__inner">
+      <div>
+        <p class="kicker">Examples</p>
+        <h1 class="page-hero__title">See each website package before you buy.</h1>
+        <div class="page-hero__actions">
+          <a class="btn btn--primary" href="/pricing#website-build-packages">See prices</a>
+          <a class="btn btn--secondary" href="/digital-audit#request">Get a free audit</a>
+        </div>
+      </div>
+      <p class="page-hero__lede">
+        Every package has a working demo. The businesses are made up, so they are not client work. Open one on your phone to see how it feels.
+      </p>
+    </div>
+  </section>
+
+  <section class="section ivory" aria-labelledby="demos-title">
+    <div class="container">
+      <h2 class="visually-hidden" id="demos-title">Demo websites</h2>
+      <div class="package-grid package-grid--retainers">
+        {demos.map((demo) => (
+          <article class="package-slot package-slot--retainer hosting-card">
+            <p class="pricing-label">Demo: {demo.for}</p>
+            <h3>{demo.title}</h3>
+            <p class="package-slot__price">{price(demo.slug)}<span> once-off</span></p>
+            <div class="package-actions">
+              <a class="btn btn--primary btn--on-ivory" href={demo.href}>Open the live demo</a>
+              <a class="link-arrow" href={demo.info}>What's included</a>
+            </div>
+          </article>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <CtaBand
+    title="Like what you see?"
+    body="Pick the package closest to your business, or tell us what you need and we'll suggest one."
+    primaryLabel="Get in touch"
+    primaryHref="/contact"
+    secondaryLabel="Compare packages"
+    secondaryHref="/pricing#website-build-packages"
+  />
+</BaseLayout>

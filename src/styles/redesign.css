@@ -828,3 +828,5 @@ body:not(.has-scrolled) .floating-actions { visibility:hidden; pointer-events:no
 @media (max-width:600px) {
   .page-hero { background-image:linear-gradient(180deg,rgba(5,7,5,.78) 0%,rgba(5,7,5,.44) 52%,rgba(5,7,5,.72) 100%),radial-gradient(44% 92% at 50% 53%,rgba(183,255,0,.13),transparent 71%),url("/images/art-directed/africa-network-hero-960.webp"); }
 }
+
+.bundle-swap { margin: 0; font-size: .92rem; }

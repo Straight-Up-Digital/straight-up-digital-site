@@ -121,8 +121,8 @@ export const services: Service[] = [
     value:
       "You stop guessing. The report shows what is strong, what is missing and which fix is worth doing first.",
     receive: [
-      "A free six-category scorecard",
-      "Coverage and confidence notes for every category",
+      "A free review across six areas",
+      "Clear notes on what we could and could not confirm",
       "Prioritised recommendations with practical next steps",
       "A walkthrough conversation about the findings",
     ],

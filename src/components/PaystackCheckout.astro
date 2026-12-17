@@ -2,49 +2,50 @@
 interface Props {
   productId: string;
   label: string;
+  /** Button wording. Say the amount so nobody has to guess what they are paying. */
+  action?: string;
   recurring?: boolean;
 }
-const { productId, label, recurring = false } = Astro.props;
+const { productId, label, action, recurring = false } = Astro.props;
 ---
 
-<div class="paystack-checkout" data-product-id={productId}>
+<div class="paystack-checkout" data-product-id={productId} data-product-label={label} data-recurring={recurring ? "yes" : "no"}>
   <button class="btn btn--primary btn--on-ivory" type="button" data-paystack-open>
-    Pay securely {recurring ? "online" : "now"}
+    {action ?? `Pay securely ${recurring ? "online" : "now"}`}
   </button>
-  <dialog class="paystack-dialog" data-paystack-dialog aria-labelledby={`paystack-title-${productId}`}>
-    <form method="dialog" class="paystack-dialog__card" data-paystack-form>
-      <button class="paystack-dialog__close" type="submit" aria-label="Close payment form">×</button>
-      <p class="kicker">Secure Paystack checkout</p>
-      <h2 id={`paystack-title-${productId}`}>Pay for {label}</h2>
-      <p class="paystack-dialog__hint">Enter your details. Paystack will handle the payment securely{recurring ? " and set up the recurring plan" : ""}.</p>
-      <label>Name<input name="name" autocomplete="name" required maxlength="240" /></label>
-      <label>WhatsApp number<input name="whatsapp" type="tel" autocomplete="tel" required maxlength="40" placeholder="+27 82 123 4567" /></label>
-      <label>Email<input name="email" type="email" autocomplete="email" required maxlength="254" /></label>
-      <label class="paystack-dialog__consent"><input name="consent_given" type="checkbox" value="yes" required /> <span>I agree that Straight Up Digital may use these details to process this payment and provide the selected service. Read the <a href="/privacy" target="_blank" rel="noopener noreferrer">privacy notice</a>.</span></label>
-      <p class="paystack-dialog__error" data-paystack-error role="alert" hidden></p>
-      <button class="btn btn--primary" type="submit" data-paystack-submit>Continue to Paystack</button>
-    </form>
-  </dialog>
 </div>
 
 <script>
-  const forms = document.querySelectorAll<HTMLFormElement>("[data-paystack-form]");
-  forms.forEach((form) => {
-    const wrapper = form.closest<HTMLElement>("[data-product-id]");
-    const dialog = form.closest<HTMLDialogElement>("dialog");
-    const error = form.querySelector<HTMLElement>("[data-paystack-error]");
-    const submit = form.querySelector<HTMLButtonElement>("[data-paystack-submit]");
-    wrapper?.querySelector("[data-paystack-open]")?.addEventListener("click", () => {
-      if (error) error.hidden = true;
-      if (submit) {
-        submit.disabled = false;
-        submit.textContent = submit.dataset.defaultLabel ?? (submit.textContent || "Continue to Paystack");
-      }
-      dialog?.showModal();
-    });
+  // One checkout dialog per page, built on first use and shared by every pay button.
+  let dialog: HTMLDialogElement | undefined;
+  let productId = "";
+
+  const build = (): HTMLDialogElement => {
+    const element = document.createElement("dialog");
+    element.className = "paystack-dialog";
+    element.setAttribute("aria-labelledby", "paystack-title");
+    element.innerHTML = `
+      <form method="dialog" class="paystack-dialog__card">
+        <button class="paystack-dialog__close" type="button" aria-label="Close payment form">×</button>
+        <p class="kicker">Secure Paystack checkout</p>
+        <h2 id="paystack-title"></h2>
+        <p class="paystack-dialog__hint"></p>
+        <label>Name<input name="name" autocomplete="name" required maxlength="240" /></label>
+        <label>WhatsApp number<input name="whatsapp" type="tel" autocomplete="tel" required maxlength="40" placeholder="+27 82 123 4567" /></label>
+        <label>Email<input name="email" type="email" autocomplete="email" required maxlength="254" /></label>
+        <label class="paystack-dialog__consent"><input name="consent_given" type="checkbox" value="yes" required /> <span>I agree that Straight Up Digital may use these details to process this payment and provide the selected service. Read the <a href="/privacy/" target="_blank" rel="noopener noreferrer">privacy notice</a> and <a href="/policies/" target="_blank" rel="noopener noreferrer">cancellations and refunds</a>.</span></label>
+        <p class="paystack-dialog__error" role="alert" hidden></p>
+        <button class="btn btn--primary" type="submit">Continue to Paystack</button>
+      </form>`;
+    document.body.appendChild(element);
+
+    const form = element.querySelector("form")!;
+    const error = element.querySelector<HTMLElement>(".paystack-dialog__error")!;
+    const submit = element.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    element.querySelector(".paystack-dialog__close")!.addEventListener("click", () => element.close());
+
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
-      if (!dialog || !wrapper || !submit || !error) return;
       error.hidden = true;
       submit.disabled = true;
       submit.textContent = "Connecting to Paystack…";
@@ -56,7 +57,7 @@ const { productId, label, recurring = false } = Astro.props;
           body: JSON.stringify({
             name: values.get("name"), whatsapp: values.get("whatsapp"), email: values.get("email"),
             consent_given: values.get("consent_given") === "yes", consent_text_version: "checkout-v1",
-            product_id: wrapper.dataset.productId,
+            product_id: productId,
           }),
         });
         const result = await response.json() as { ok?: unknown; authorization_url?: unknown };
@@ -69,15 +70,36 @@ const { productId, label, recurring = false } = Astro.props;
         submit.textContent = "Continue to Paystack";
       }
     });
+    return element;
+  };
+
+  document.querySelectorAll<HTMLButtonElement>("[data-paystack-open]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const wrapper = button.closest<HTMLElement>("[data-product-id]");
+      if (!wrapper) return;
+      dialog ??= build();
+      productId = wrapper.dataset.productId ?? "";
+      const recurring = wrapper.dataset.recurring === "yes";
+      dialog.querySelector("h2")!.textContent = `Pay for ${wrapper.dataset.productLabel ?? "your order"}`;
+      dialog.querySelector(".paystack-dialog__hint")!.textContent = `Enter your details. Paystack will handle the payment securely${recurring ? " and set up the recurring plan" : ""}.`;
+      dialog.querySelector<HTMLElement>(".paystack-dialog__error")!.hidden = true;
+      const submit = dialog.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+      submit.disabled = false;
+      submit.textContent = "Continue to Paystack";
+      dialog.showModal();
+    });
   });
 </script>
 
-<style>
+<style is:global>
   .paystack-dialog { border: 0; border-radius: 18px; padding: 0; max-width: 520px; width: calc(100% - 32px); background: transparent; color: #f2f4ef; }
   .paystack-dialog::backdrop { background: rgb(0 0 0 / 72%); }
   .paystack-dialog__card { position: relative; display: grid; gap: 14px; padding: 28px; border: 1px solid rgb(168 255 101 / 35%); border-radius: 18px; background: #101512; box-shadow: 0 24px 70px rgb(0 0 0 / 45%); }
+  .paystack-dialog__card h2 { margin: 0; font-size: 1.5rem; padding-right: 28px; }
   .paystack-dialog__card label { display: grid; gap: 6px; font-weight: 700; }
-  .paystack-dialog__card input { min-height: 44px; border: 1px solid #657068; border-radius: 8px; padding: 0 12px; background: #f7f8f5; color: #101512; font: inherit; }
+  .paystack-dialog__card .paystack-dialog__consent { display: flex; gap: 10px; align-items: flex-start; font-weight: 400; font-size: .9rem; }
+  .paystack-dialog__card input:not([type="checkbox"]) { min-height: 44px; border: 1px solid #657068; border-radius: 8px; padding: 0 12px; background: #f7f8f5; color: #101512; font: inherit; }
+  .paystack-dialog__consent input { width: 20px; height: 20px; flex: none; margin-top: 2px; }
   .paystack-dialog__close { position: absolute; top: 10px; right: 14px; border: 0; background: transparent; color: #f2f4ef; font-size: 28px; cursor: pointer; }
   .paystack-dialog__hint { color: #cbd4ce; }
   .paystack-dialog__error { color: #ffb4ab; }

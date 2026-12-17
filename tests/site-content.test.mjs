@@ -127,7 +127,7 @@ test("the R1,500 website price is limited to the one-page starter", () => {
   assert.doesNotMatch(faqs, /five-page small-business website is R1,500/i);
   assert.match(serviceOptions, /websiteBuildPackages\.map\(websiteBuildLabel\)/);
   assert.match(serviceOptions, /buildMilestoneText/);
-  assert.match(pricingPage, /One-page starter website/);
+  assert.match(pricingPage, /websiteBuildPackages\.map/);
   const servicesData = read("../src/data/services.ts");
   assert.match(servicesData, /Six fixed-price packages from R1,500/);
   assert.match(home, /starterPrice/);
@@ -163,7 +163,7 @@ test("owner-confirmed website packages show fixed rates, scopes, milestones and 
   assert.match(home, /\/services\/website-design-and-development#website-packages/);
   assert.match(bundlesPage, /Build list price:<\/strong>/);
   assert.match(bundlesPage, /After the included first year:<\/strong>/);
-  assert.match(bundlesPage, /first hosting year/);
+  assert.match(bundlesPage, /first year of hosting/);
   assert.match(bundlesPage, /fixed-price website build/);
   assert.doesNotMatch(bundlesPage, /Booking and shop prices are starting prices/);
   assert.doesNotMatch(bundlesPage, /bundle total:<\/strong> From/);
