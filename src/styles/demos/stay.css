@@ -27,7 +27,7 @@ h1,h2,h3{letter-spacing:-.005em}
 .hero h1 em{display:block;font-style:italic;font-size:.62em;margin-top:.1em}
 .hero p{max-width:46ch;margin:22px auto 0;font-size:1.15rem;opacity:.92}
 .find{position:relative;z-index:3;margin:44px auto -48px;background:var(--surface);color:var(--ink);box-shadow:0 24px 60px rgb(0 0 0 / 25%);padding:20px;display:grid;grid-template-columns:repeat(4,1fr) auto;gap:14px;align-items:end;max-width:1000px;border-radius:4px}
-.find label{display:grid;gap:6px;font-size:.7rem;letter-spacing:.14em;text-transform:uppercase;font-weight:700;text-align:left}
+.find{min-width:0}.find label{min-width:0;display:grid;gap:6px;font-size:.7rem;letter-spacing:.14em;text-transform:uppercase;font-weight:700;text-align:left}
 .find input,.find select{min-height:50px;font:inherit;font-size:1rem;letter-spacing:0;text-transform:none;border:1px solid var(--line);padding:0 12px;background:#fff;color:var(--ink);width:100%}
 @media(max-width:860px){.find{grid-template-columns:1fr 1fr;margin-bottom:-120px}.find .btn{grid-column:1/-1}.after-find{padding-top:150px!important}}
 .after-find{padding-top:110px}
@@ -66,3 +66,4 @@ dialog.lb img{max-height:86vh;width:auto;margin:auto}dialog.lb form{text-align:r
 .pt h3{font-size:1.5rem}.pt p{margin:0;opacity:.8;font-size:.97rem}
 .est{padding:20px;background:var(--surface-2);border:1px solid var(--line)}
 .est b{font:600 2rem var(--display)}
+@media(max-width:700px){.hero{min-height:0}.hero__in{padding-block:120px 0}.find{grid-template-columns:1fr 1fr!important}.find input,.find select{padding:0 8px;font-size:.95rem}}

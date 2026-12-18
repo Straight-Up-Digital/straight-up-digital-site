@@ -36,14 +36,18 @@ import { mareaCategories, mareaImages, mareaMenuItems, mareaWhatsappBase } from 
   <div class="menu-list" aria-live="polite" data-marea-menu-list></div>
 
   <div class="menu-bottom">
-    <span>* Ask us about allergens and today's coastal catch.</span>
+    <span>* Ask us about allergens and today's specials.</span>
     <button class="button button-dark" type="button" data-marea-open-order>
       Build a quick order <span aria-hidden="true">↗</span>
     </button>
   </div>
 </section>
 
-<script define:vars={{ items: mareaMenuItems, waBase: mareaWhatsappBase, fallbackImg: mareaImages.dish }}>
+<script is:inline type="application/json" id="marea-data" set:html={JSON.stringify({ items: mareaMenuItems, waBase: mareaWhatsappBase, fallbackImg: mareaImages.dish })}></script>
+
+<script>
+  // @ts-nocheck
+  const { items, waBase, fallbackImg } = JSON.parse(document.getElementById("marea-data").textContent);
   let currentCategory = "breakfast";
   let currentDiet = "all";
   let cart = [];

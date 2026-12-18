@@ -72,3 +72,20 @@ p{margin:0 0 1em}
 .form input[type=radio],.form input[type=checkbox]{width:auto;min-height:0;padding:0}
 .slots label{position:relative}
 .slots input{width:1px!important;height:1px}
+
+/* First-screen polish: slow photo zoom and staggered text entrance. Motion only, no layout shift. */
+@keyframes demo-zoom{from{transform:scale(1.14)}to{transform:scale(1)}}
+@keyframes demo-rise{from{opacity:0;transform:translateY(22px)}to{opacity:1;transform:none}}
+@keyframes demo-pop{from{opacity:0;transform:translateY(14px) scale(.96)}to{opacity:1;transform:none}}
+.hero .ph{overflow:hidden}
+.hero .ph img{animation:demo-zoom 2.6s cubic-bezier(.2,.6,.2,1) both}
+.hero :is(.eyebrow,h1,.lede,.hero__cta,.tag,.find,.badges,.chip){animation:demo-rise .85s cubic-bezier(.2,.7,.2,1) both}
+.hero :is(h1){animation-delay:.12s}
+.hero :is(.lede,p){animation-delay:.28s}
+.hero :is(.hero__cta,.tag,.find,.badges){animation-delay:.42s}
+.chip{animation-delay:.7s}
+.chip{position:absolute;z-index:3;display:flex;gap:12px;align-items:center;padding:12px 16px;border-radius:16px;background:rgb(255 255 255 / 92%);color:#111;box-shadow:0 14px 40px rgb(0 0 0 / 28%);font-size:.9rem;line-height:1.25;animation-name:demo-pop;animation-duration:.7s;animation-fill-mode:both}
+.chip b{display:block;font-size:1.05rem}
+.chip i{font-style:normal;font-size:1.6rem}
+@media(max-width:600px){.chip{display:none}}
+@media(prefers-reduced-motion:reduce){.hero .ph img,.hero :is(.eyebrow,h1,.lede,p,.hero__cta,.tag,.find,.badges,.chip){animation:none}}

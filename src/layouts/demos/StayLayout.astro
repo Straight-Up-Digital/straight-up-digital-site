@@ -9,7 +9,7 @@ const nav = [["Rooms", `${base}/rooms/`], ["Gallery", `${base}/gallery/`], ["Fin
 <DemoShell title={`${title} | The Riverbend Manor`} description={description} themeColor="#f7f2e8" plan="website-guesthouse">
   <header slot="header" class={overHero ? "hd" : "hd solid"}>
     <div class="wrap">
-      <a class="brand" href={`${base}/`}>The Riverbend Manor<small>Guest house · Port Alfred</small></a>
+      <a class="brand" href={`${base}/`}>The Riverbend Manor<small>Guest house · Swellendam</small></a>
       <button class="menu" data-menu-button aria-expanded="false" aria-controls="stay-nav">Menu</button>
       <nav id="stay-nav" aria-label="Main">
         {nav.map(([l, h]) => <a href={h} aria-current={current === l ? "page" : undefined}>{l}</a>)}
@@ -22,7 +22,7 @@ const nav = [["Rooms", `${base}/rooms/`], ["Gallery", `${base}/gallery/`], ["Fin
     <div class="wrap foot__grid">
       <div><div class="brand" style="margin-bottom:12px">The Riverbend Manor</div><p style="opacity:.75;max-width:34ch">Four rooms, one riverfront garden and breakfast on the veranda.</p></div>
       <div><h4>Stay</h4><ul>{nav.map(([l, h]) => <li><a href={h}>{l}</a></li>)}<li><a href={`${base}/enquire/`}>Enquire</a></li></ul></div>
-      <div><h4>Find us</h4><ul><li>8 Wharf Road, Port Alfred</li><li>046 555 0123</li><li>stay@riverbend.example</li><li>Check-in from 2pm, check-out by 10am</li></ul></div>
+      <div><h4>Find us</h4><ul><li>8 Rivier Road, Swellendam</li><li>028 555 0123</li><li>stay@riverbend.example</li><li>Check-in from 2pm, check-out by 10am</li></ul></div>
     </div>
     <div class="wrap foot__demo">The Riverbend Manor is a made-up business. This site shows the Guest House &amp; Stay package from Straight Up Digital.</div>
   </footer>

@@ -69,3 +69,4 @@ dialog.pd{border:0;border-radius:20px;padding:0;max-width:min(880px,94vw);width:
 .bar{height:8px;border-radius:4px;background:var(--line);overflow:hidden}.bar i{display:block;height:100%;background:var(--accent);transition:width .3s}
 .empty{text-align:center;padding:48px 0;opacity:.7}
 .toast{position:fixed;left:50%;bottom:20px;transform:translate(-50%,40px);background:var(--ink);color:var(--bg);padding:12px 20px;border-radius:999px;font-weight:600;z-index:95;opacity:0;transition:.3s;pointer-events:none}.toast.on{opacity:1;transform:translate(-50%,0)}
+@media(max-width:700px){.hero .box{min-height:520px}.hero .in{padding:24px}.hero h1{font-size:2.5rem}.hero .eyebrow{text-shadow:0 1px 8px rgb(0 0 0 / 70%)}}

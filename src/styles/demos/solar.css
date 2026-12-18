@@ -68,3 +68,5 @@ body{background:var(--bg)}
 .sticky-call{position:fixed;inset:auto 12px 12px 12px;z-index:55;display:none;gap:10px}
 .sticky-call .btn{flex:1;box-shadow:0 10px 30px rgb(0 0 0 / 45%)}
 @media(max-width:760px){.sticky-call{display:flex}.foot{padding-bottom:90px}}
+@media(max-width:700px){.hero{min-height:0}.hero__in{padding-block:150px 40px}}
+.show-sm{display:none}@media(max-width:700px){.hide-sm{display:none}.show-sm{display:inline}}
