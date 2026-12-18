@@ -295,7 +295,7 @@ test("public audit copy describes reviewed reports without promising the disable
 });
 
 test("public marketing copy explains the offer and reflects live checkout", () => {
-  assert.match(home, /Fixed-price websites, business email, free audits and ongoing digital support/);
+  assert.match(home, /Fixed-price websites from R1,500, .co.za business email from R129 a month and free audits/);
   assert.match(home, /Websites and free audits for small businesses/);
   assert.doesNotMatch(home, /Buy now.*we don't take payment on this site yet/s);
   assert.match(pricingPage, /productId=\{`hosting-\$\{plan\.slug\}-monthly`\}/);

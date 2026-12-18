@@ -45,8 +45,8 @@ const normalizedPath =
 const canonical = new URL(normalizedPath, siteUrl).toString();
 const ogImage = new URL("/og-image.jpg", siteUrl).toString();
 
-const pageTitle =
-  title.includes(site.name) ? title : `${title} | ${site.name}`;
+const withBrand = `${title} | ${site.name}`;
+const pageTitle = title.includes(site.name) || withBrand.length > 60 ? title : withBrand;
 
 const organization = {
   "@context": "https://schema.org",
