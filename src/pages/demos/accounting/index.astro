@@ -14,7 +14,7 @@ const team = [["team-1", "Sipho Dlamini", "Founding partner, CA(SA)", "Twenty ye
   <section class="hero">
     <div class="wrap">
       <div>
-        <span class="eyebrow">Port Alfred accountants</span>
+        <span class="eyebrow">Durban accountants</span>
         <h1>Your numbers, <em>properly understood.</em></h1>
         <p class="lede">Bookkeeping, tax and honest advice for owner-run businesses. We explain things in plain English and we answer the phone.</p>
         <div style="display:flex;gap:12px;flex-wrap:wrap"><a class="btn btn--solid" href={`${b}/contact/#book`}>Book a free 30-minute review</a><a class="btn btn--ghost" href={`${b}/services/`}>See what we do</a></div>
@@ -29,7 +29,7 @@ const team = [["team-1", "Sipho Dlamini", "Founding partner, CA(SA)", "Twenty ye
 
   <section class="section">
     <div class="wrap">
-      <div class="head reveal"><span class="eyebrow">What we do</span><h2>Everything the business needs, nothing it doesn't.</h2></div>
+      <div class="head reveal"><span class="eyebrow">What we do</span><h2>What we do and what it costs.</h2></div>
       <div class="grid g4">
         {services.map(([n, t, d]) => <a class="card reveal" href={`${b}/services/`}><span class="num">{n}</span><h3>{t}</h3><p>{d}</p><span class="more">Learn more →</span></a>)}
       </div>
@@ -53,7 +53,7 @@ const team = [["team-1", "Sipho Dlamini", "Founding partner, CA(SA)", "Twenty ye
 
   <section class="section dark">
     <div class="wrap">
-      <div class="head reveal"><span class="eyebrow">Why clients stay</span><h2>Quietly good at the boring, important stuff.</h2></div>
+      <div class="head reveal"><span class="eyebrow">Why clients stay</span><h2>We do the boring, important bits so you do not have to.</h2></div>
       <div class="figs reveal"><div><b>140+</b><span>owner-run businesses</span></div><div><b>98%</b><span>returns filed on time</span></div><div><b>9 yrs</b><span>average client relationship</span></div><div><b>1 day</b><span>typical reply time</span></div></div>
     </div>
   </section>
@@ -70,7 +70,7 @@ const team = [["team-1", "Sipho Dlamini", "Founding partner, CA(SA)", "Twenty ye
 
   <section class="section" style="background:var(--surface-2)">
     <div class="wrap">
-      <div class="head reveal"><span class="eyebrow">The team</span><h2>Real people who know your name.</h2></div>
+      <div class="head reveal"><span class="eyebrow">The team</span><h2>You will know who is working on your books.</h2></div>
       <div class="grid g3">
         {team.map(([img, n, r, d]) => <div class="person reveal"><div class="ph"><Photo demo="accounting" name={img} kind="port" alt={`${n}, ${r}`} sizes="(max-width: 700px) 90vw, 30vw" /></div><h3>{n}</h3><span>{r}</span><p>{d}</p></div>)}
       </div>

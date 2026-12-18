@@ -4,7 +4,7 @@ import Photo from "../../components/demo/Photo.astro";
 import "../../styles/demos/solar.css";
 
 const phone = "082 555 0142";
-const wa = "https://wa.me/27825550142?text=" + encodeURIComponent("Hi Kowie Coast, I'd like a quote for solar.");
+const wa = "https://wa.me/27825550142?text=" + encodeURIComponent("Hi Brightline, I'd like a quote for solar.");
 const services = [
   { t: "Solar and battery backup", d: "Panels, inverter and battery sized to your actual bill. Keep the lights, fridge and Wi-Fi on through load shedding.", i: "M12 3v2M12 19v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M3 12h2M19 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4M12 8a4 4 0 100 8 4 4 0 000-8z" },
   { t: "Repairs and rewiring", d: "Tripping circuits, dead plugs, old wiring and DB board upgrades. Done tidy, tested and signed off.", i: "M13 2L4 14h7l-1 8 9-12h-7l1-8z" },
@@ -17,33 +17,34 @@ const steps = [
   ["Signed off and supported", "You get the COC, a walkthrough of the app and a five-year workmanship warranty."],
 ];
 const quotes = [
-  ["Power cut out for two hours last week and we only noticed because the neighbours came over to ask how we still had Wi-Fi.", "Nadia P., Kenton-on-Sea"],
-  ["They turned up when they said they would, left the roof cleaner than they found it, and the quote was exactly the final bill.", "Mike D., Port Alfred"],
-  ["Needed a COC in a hurry for the sale. Inspected Monday, fixed Tuesday, certificate Wednesday. Sorted.", "Thandi M., Bathurst"],
+  ["Power cut out for two hours last week and we only noticed because the neighbours came over to ask how we still had Wi-Fi.", "Nadia P., Langenhoven Park"],
+  ["They turned up when they said they would, left the roof cleaner than they found it, and the quote was exactly the final bill.", "Mike D., Fichardt Park"],
+  ["Needed a COC in a hurry for the sale. Inspected Monday, fixed Tuesday, certificate Wednesday. Sorted.", "Thandi M., Brandfort"],
 ];
 const faqs = [
   ["How much does a home solar system cost?", "It depends on what you want to run. A backup system for lights, Wi-Fi and the fridge is a very different price to a whole-house system. After a free visit you get one written price."],
   ["Will it work when the power is out?", "Yes, if it has a battery and a hybrid inverter. We'll tell you honestly if you only need panels or only need a battery."],
   ["Do you handle the paperwork?", "Yes. We handle the municipal registration and issue the Certificate of Compliance."],
-  ["Which areas do you cover?", "Port Alfred, Kenton-on-Sea, Bathurst, Alexandria and Grahamstown. Further out, ask us."],
+  ["Which areas do you cover?", "Bloemfontein, Brandfort, Thaba Nchu, Dewetsdorp and Soutpan. Further out, ask us."],
 ];
 ---
 
-<DemoShell title="Kowie Coast Electrical & Solar | Demo" description="Demo of a one-page website for a local electrician and solar installer." themeColor="#0a1626" plan="website-one-page-starter">
+<DemoShell title="Brightline Electrical & Solar | Demo" description="Demo of a one-page website for a local electrician and solar installer." themeColor="#0a1626" plan="website-one-page-starter">
   <header slot="header" class="top">
     <div class="wrap">
       <a class="logo" href="#top"><i aria-hidden="true">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"/></svg>
-      </i><span>Kowie Coast<small>Electrical &amp; Solar</small></span></a>
+      </i><span>Brightline<small>Electrical &amp; Solar</small></span></a>
       <nav aria-label="Page sections"><a href="#services">Services</a><a href="#work">Our work</a><a href="#savings">Savings</a><a href="#faq">Questions</a></nav>
-      <a class="btn btn--solid" href={`tel:+27825550142`}>Call {phone}</a>
+      <a class="btn btn--solid" href={`tel:+27825550142`}><span class="hide-sm">Call {phone}</span><span class="show-sm">Call us</span></a>
     </div>
   </header>
 
   <section class="hero" id="top">
     <div class="ph"><Photo demo="solar" name="hero" kind="wide" eager alt="Solar panels on a house roof at golden hour with a jacaranda in bloom" sizes="100vw" /></div>
+    <div class="chip" style="right:5%;top:140px"><i>☀️</i><span><b>R1,840 saved last month</b>on an average Bloemfontein home</span></div>
     <div class="wrap hero__in">
-      <span class="eyebrow">Port Alfred and the Sunshine Coast</span>
+      <span class="eyebrow">Bloemfontein and the Free State</span>
       <h1>Power that <em>stays on.</em></h1>
       <p class="lede">Solar, battery backup and honest electrical work for homes and small businesses. Fixed quotes, tidy crews and paperwork handled.</p>
       <div class="hero__cta">
@@ -90,9 +91,9 @@ const faqs = [
     <div class="wrap">
       <div class="head reveal"><span class="eyebrow">Recent work</span><h2>Neat on the roof. Neater on the board.</h2></div>
       <div class="work reveal">
-        <figure><div class="ph"><Photo demo="solar" name="work-2" alt="Two installers lifting a solar panel into place on a roof" sizes="(max-width: 760px) 100vw, 66vw" /></div><figcaption>12-panel install, Kenton-on-Sea</figcaption></figure>
+        <figure><div class="ph"><Photo demo="solar" name="work-2" alt="Two installers lifting a solar panel into place on a roof" sizes="(max-width: 760px) 100vw, 66vw" /></div><figcaption>12-panel install, Langenhoven Park</figcaption></figure>
         <figure><div class="ph"><Photo demo="solar" name="work-1" alt="An electrician working on a distribution board" sizes="(max-width: 760px) 100vw, 33vw" /></div><figcaption>DB board upgrade and COC</figcaption></figure>
-        <figure><div class="ph"><Photo demo="solar" name="home" alt="A modern home lit up at dusk" sizes="(max-width: 760px) 100vw, 33vw" /></div><figcaption>Whole-home backup, Bathurst</figcaption></figure>
+        <figure><div class="ph"><Photo demo="solar" name="home" alt="A modern home lit up at dusk" sizes="(max-width: 760px) 100vw, 33vw" /></div><figcaption>Whole-home backup, Brandfort</figcaption></figure>
       </div>
     </div>
   </section>
@@ -124,7 +125,7 @@ const faqs = [
         <h2 style="font-size:clamp(2rem,4.5vw,3.2rem);margin-bottom:18px">Local, qualified and easy to reach.</h2>
         <p class="lede">We're a small team, so the person who quotes your job is the person who checks it when it's done. You'll have a direct number for the whole crew.</p>
         <ul class="ticks"><li>Registered electricians on every job</li><li>One written price, no surprise extras</li><li>We clean up and show you how it works</li></ul>
-        <div class="areas" aria-label="Areas we cover"><span>Port Alfred</span><span>Kenton-on-Sea</span><span>Bathurst</span><span>Alexandria</span><span>Grahamstown</span></div>
+        <div class="areas" aria-label="Areas we cover"><span>Bloemfontein</span><span>Brandfort</span><span>Thaba Nchu</span><span>Dewetsdorp</span><span>Soutpan</span></div>
       </div>
     </div>
   </section>
@@ -160,7 +161,7 @@ const faqs = [
           <label>What do you need?
             <select name="need"><option>Solar and battery backup</option><option>Electrical repair or rewiring</option><option>Certificate of Compliance</option><option>Something else</option></select>
           </label>
-          <label>Where is the property?<input name="town" placeholder="e.g. Kenton-on-Sea" /></label>
+          <label>Where is the property?<input name="town" placeholder="e.g. Brandfort" /></label>
           <label>Anything we should know? <small>(optional)</small><textarea name="note"></textarea></label>
           <button class="btn btn--solid btn--block" type="submit">Request my free quote</button>
         </form>
@@ -173,11 +174,11 @@ const faqs = [
     <div class="sticky-call"><a class="btn btn--solid" href="tel:+27825550142">Call now</a><a class="btn btn--ghost" style="background:#0a1626" href={wa} target="_blank" rel="noopener">WhatsApp</a></div>
     <footer class="foot">
       <div class="wrap foot__grid">
-        <div><div class="logo" style="margin-bottom:12px">Kowie Coast Electrical &amp; Solar</div><p style="opacity:.75">Solar, backup power and electrical work for homes and small businesses on the Sunshine Coast.</p></div>
-        <div><h4>Contact</h4><ul><li>{phone}</li><li>hello@kowiecoastsolar.example</li><li>Mon to Sat, 7am to 5pm</li></ul></div>
-        <div><h4>Cover</h4><ul><li>Port Alfred</li><li>Kenton-on-Sea</li><li>Bathurst</li></ul></div>
+        <div><div class="logo" style="margin-bottom:12px">Brightline Electrical &amp; Solar</div><p style="opacity:.75">Solar, backup power and electrical work for homes and small businesses in the Free State.</p></div>
+        <div><h4>Contact</h4><ul><li>{phone}</li><li>hello@brightline-solar.example</li><li>Mon to Sat, 7am to 5pm</li></ul></div>
+        <div><h4>Cover</h4><ul><li>Bloemfontein</li><li>Brandfort</li><li>Thaba Nchu</li></ul></div>
       </div>
-      <div class="wrap foot__demo">Kowie Coast Electrical &amp; Solar is a made-up business. This site shows the One-Page Starter package from Straight Up Digital.</div>
+      <div class="wrap foot__demo">Brightline Electrical &amp; Solar is a made-up business. This site shows the One-Page Starter package from Straight Up Digital.</div>
     </footer>
   </div>
 </DemoShell>

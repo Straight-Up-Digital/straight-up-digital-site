@@ -8,6 +8,6 @@ export const services = [
 ] as const;
 export const team = [
   { id: "anna", name: "Anna", role: "Creative director", photo: "team-1", spec: "Colour and cutting", bio: "Eighteen years behind the chair. Anna trained in Cape Town and London and still gets nervous before a big transformation." },
-  { id: "marco", name: "Marco", role: "Senior barber", photo: "team-2", spec: "Cuts and beards", bio: "Precision fades, classic cuts and the best hot-towel shave on the Sunshine Coast." },
+  { id: "marco", name: "Marco", role: "Senior barber", photo: "team-2", spec: "Cuts and beards", bio: "Precision fades, classic cuts and the best hot-towel shave in Pretoria." },
   { id: "naledi", name: "Naledi", role: "Colour specialist", photo: "team-3", spec: "Colour, braids and natural hair", bio: "Naledi loves textured hair and creative colour, and she will absolutely talk you out of a bad idea." },
 ] as const;
