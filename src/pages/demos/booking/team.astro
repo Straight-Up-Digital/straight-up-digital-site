@@ -1,0 +1,9 @@
+---
+import L from "../../../layouts/demos/BookingLayout.astro";
+import Photo from "../../../components/demo/Photo.astro";
+import { team, base } from "../../../data/demos/booking";
+---
+<L title="Team" description="Meet the stylists." current="Team">
+  <section class="page-hero"><div class="wrap"><span class="eyebrow">The team</span><h1>Three people. Zero attitude.</h1></div></section>
+  <section class="section" style="padding-top:24px"><div class="wrap"><div class="grid g3">{team.map((m) => <div class="mem reveal"><div class="ph"><Photo demo="booking" name={m.photo} kind="port" alt={`${m.name}, ${m.role}`} sizes="(max-width: 700px) 90vw, 30vw" /></div><small>{m.role}</small><h3>{m.name}</h3><p>{m.bio}</p><p><b>Best for:</b> {m.spec}</p><a class="btn btn--solid" style="width:fit-content" href={`${base}/book/?stylist=${m.id}`}>Book {m.name}</a></div>)}</div></div></section>
+</L>

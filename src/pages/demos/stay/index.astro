@@ -1,0 +1,60 @@
+---
+import L from "../../../layouts/demos/StayLayout.astro";
+import Photo from "../../../components/demo/Photo.astro";
+import { rooms, money, base } from "../../../data/demos/stay";
+const inc = [["Breakfast", "Cooked to order, every morning"], ["Wi-Fi and backup power", "Always on, even in load shedding"], ["Secure parking", "Gated, in the grounds"], ["River access", "Walk to the water in two minutes"]];
+---
+<L title="Quiet rooms by the river" description="Demo of a guest house website with rooms, gallery, location and an enquiry form." overHero>
+  <section class="hero">
+    <div class="ph"><Photo demo="stay" name="hero" kind="wide" eager sizes="100vw" alt="View from a veranda over green hills to the river" /></div>
+    <div class="wrap hero__in">
+      <span class="eyebrow" style="color:#fff;opacity:.9">Port Alfred · Eastern Cape</span>
+      <h1>A slower kind of stay<em>on the Kowie River</em></h1>
+      <p>Four rooms, a riverfront garden and the kind of morning that doesn't need an alarm.</p>
+      <form class="find" action={`${base}/enquire/`} method="get">
+        <label>Arrive<input type="date" name="in" required /></label>
+        <label>Depart<input type="date" name="out" required /></label>
+        <label>Guests<select name="guests"><option>1</option><option selected>2</option><option>3</option><option>4</option></select></label>
+        <label>Room<select name="room"><option value="">Any</option>{rooms.map((r) => <option value={r.slug}>{r.name}</option>)}</select></label>
+        <button class="btn btn--solid" type="submit">Check availability</button>
+      </form>
+    </div>
+  </section>
+
+  <section class="section after-find">
+    <div class="wrap intro">
+      <div class="reveal"><span class="eyebrow">Welcome</span><h2>Come for a night. Stay for the garden.</h2><p class="lede" style="margin-block:20px">The Riverbend is a family-run guest house in a restored 1920s home. We keep it small so we can look after you properly.</p><p>Breakfast is on the veranda, the pool is heated in winter and we'll happily point you towards the best fishing, the quietest beaches and the pie shop everyone forgets.</p><p style="margin-top:28px"><a class="btn btn--solid" href={`${base}/rooms/`}>See the rooms</a></p></div>
+      <div class="ph reveal"><Photo demo="stay" name="exterior" alt="The white guest house with green shutters and a deep veranda" sizes="(max-width: 860px) 100vw, 45vw" /></div>
+    </div>
+  </section>
+
+  <section class="section" style="background:var(--surface-2)">
+    <div class="wrap">
+      <div class="head reveal"><span class="eyebrow">Our rooms</span><h2>Four ways to wake up here.</h2></div>
+      <div class="grid g2">
+        {rooms.map((r) => <a class="rcard reveal" href={`${base}/rooms/#${r.slug}`}><div class="ph"><Photo demo="stay" name={r.photo} alt={r.name} sizes="(max-width: 860px) 100vw, 45vw" /></div><div class="in"><h3>{r.name}</h3><span>{r.bed} · sleeps {r.sleeps}</span><b>from {money(r.rate)} a night</b></div></a>)}
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="wrap">
+      <div class="head reveal" style="text-align:center;margin-inline:auto"><span class="eyebrow">Included in every stay</span><h2>The small things, taken care of.</h2></div>
+      <div class="inc reveal">{inc.map(([t, d]) => <div><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/></svg><b>{t}</b><span>{d}</span></div>)}</div>
+    </div>
+  </section>
+
+  <section class="section dark">
+    <div class="wrap">
+      <div class="mood reveal">
+        <div class="ph"><Photo demo="stay" name="breakfast" alt="Breakfast table on the veranda" kind="land" sizes="33vw" /></div>
+        <div class="ph"><Photo demo="stay" name="garden" alt="Pool and garden loungers" sizes="33vw" /></div>
+        <div class="ph"><Photo demo="stay" name="lounge" alt="Lounge with a log fire" sizes="33vw" /></div>
+      </div>
+      <p class="quote reveal" style="margin-top:56px">"The kind of place you tell nobody about, then immediately book again."</p>
+      <p style="text-align:center;opacity:.7;font-size:.85rem">Sample guest review written for this demo.</p>
+    </div>
+  </section>
+
+  <section class="section"><div class="wrap" style="text-align:center"><span class="eyebrow">Ready when you are</span><h2 style="font-size:clamp(2.4rem,5vw,4rem);margin-bottom:22px">Tell us your dates.</h2><p class="lede" style="margin:0 auto 28px">We reply the same day with availability and the best rate.</p><a class="btn btn--solid" href={`${base}/enquire/`}>Check availability</a></div></section>
+</L>

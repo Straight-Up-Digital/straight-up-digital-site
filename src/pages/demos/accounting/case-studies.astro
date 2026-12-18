@@ -1,0 +1,22 @@
+---
+import L from "../../../layouts/demos/AccountingLayout.astro";
+import Photo from "../../../components/demo/Photo.astro";
+const b = "/demos/accounting";
+const cases: any[][] = [
+  ["service-2", "Harbour Bean Café", "Found R4,200 a month in supplier terms.", "Two years of unreconciled books and no idea which products made money.", "Cleaned the books, set up monthly reporting and renegotiated supplier terms.", ["+18% margin", "VAT on time"]],
+  ["service-1", "Kowie Marine Supplies", "Went from late VAT to a clean SARS record.", "Missed returns, penalties building and a stressed owner.", "Caught up all returns, cleared penalties and set a monthly filing routine.", ["R38,000 penalties reversed", "0 late returns since"]],
+  ["about", "Sunshine Dental", "Four partners, one clear picture.", "Four partners, three spreadsheets and different numbers in every meeting.", "Moved to one cloud system with a shared monthly dashboard.", ["1 source of truth", "Month-end in 3 days"]],
+];
+---
+<L title="Case studies" description="Examples of how Salt & Stone helps local businesses." current="Case studies">
+  <section class="page-hero"><div class="wrap"><span class="eyebrow">Case studies</span><h1>What better numbers look like.</h1><p class="lede">Sample stories written for this demo. On a real site these would be your actual clients, with their permission.</p></div></section>
+  <section class="section" style="padding-top:20px"><div class="wrap" style="display:grid;gap:32px">
+    {cases.map(([img, who, title, problem, did, res], i) => (
+      <article class="case reveal" style={i % 2 ? "direction:rtl" : ""}>
+        <div class="ph"><Photo demo="accounting" name={img} alt={who} sizes="(max-width: 860px) 100vw, 55vw" /></div>
+        <div class="in" style="direction:ltr"><span class="eyebrow">{who}</span><h3>{title}</h3><p><b>The problem:</b> {problem}</p><p><b>What we did:</b> {did}</p><div class="res">{res.map((r: string) => <span>{r}</span>)}</div></div>
+      </article>
+    ))}
+  </div></section>
+  <section class="section" style="padding-top:0"><div class="wrap"><div class="band"><h2>Your business could be the next story.</h2><a class="btn" href={`${b}/contact/#book`}>Book a free review</a></div></div></section>
+</L>

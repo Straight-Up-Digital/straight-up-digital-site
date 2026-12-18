@@ -1,0 +1,81 @@
+---
+/**
+ * Common frame for the demo websites: page head, the "this is a demo" strip,
+ * a header with mobile menu, a footer and the small bits of behaviour they share.
+ * Each demo passes its own header and footer markup through slots and loads its own theme CSS.
+ */
+import "../../styles/demos/base.css";
+
+interface Props {
+  title: string;
+  description: string;
+  themeColor: string;
+  /** The package this demo shows off, used for the "get a site like this" link. */
+  plan: string;
+  htmlClass?: string;
+}
+const { title, description, themeColor, plan, htmlClass = "" } = Astro.props;
+const main = "https://straightupdigital.co.za";
+---
+
+<!doctype html>
+<html lang="en-ZA" class={htmlClass}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="theme-color" content={themeColor} />
+    <meta name="description" content={description} />
+    <title>{title}</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <slot name="head" />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <div class="demo-bar">
+      <div class="wrap">
+        <span><b>Demo website.</b> <span class="long">Made-up business, built by Straight Up Digital to show what you get.</span></span>
+        <span class="demo-bar__links">
+          <a href={`${main}/contact?plan=${plan}#enquiry`}>Get a site like this</a>
+          <a href={`${main}/examples/`}>All demos</a>
+        </span>
+      </div>
+    </div>
+    <slot name="header" />
+    <main id="main"><slot /></main>
+    <slot name="footer" />
+    <script>
+      document.querySelectorAll<HTMLElement>("[data-menu-button]").forEach((button) => {
+        const nav = document.getElementById(button.getAttribute("aria-controls") ?? "");
+        button.addEventListener("click", () => {
+          const open = button.getAttribute("aria-expanded") !== "true";
+          button.setAttribute("aria-expanded", String(open));
+          nav?.toggleAttribute("data-open", open);
+        });
+        nav?.addEventListener("click", (event) => {
+          if ((event.target as Element).closest("a")) { button.setAttribute("aria-expanded", "false"); nav.removeAttribute("data-open"); }
+        });
+      });
+      // Only things below the fold fade in, so nothing flashes and nothing is hidden without scripts.
+      const items = document.querySelectorAll<HTMLElement>(".reveal");
+      if ("IntersectionObserver" in window && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        const seen = new IntersectionObserver((entries) => entries.forEach((entry) => {
+          if (entry.isIntersecting) { entry.target.classList.add("is-in"); seen.unobserve(entry.target); }
+        }), { rootMargin: "0px 0px -8% 0px" });
+        items.forEach((item) => {
+          if (item.getBoundingClientRect().top > innerHeight) { item.classList.add("pre"); seen.observe(item); }
+        });
+      }
+      // Demo forms never send anything. They show what the visitor would see.
+      document.querySelectorAll<HTMLFormElement>("form[data-demo-form]").forEach((form) => {
+        form.addEventListener("submit", (event) => {
+          event.preventDefault();
+          const done = form.parentElement?.querySelector<HTMLElement>("[data-demo-sent]");
+          form.hidden = true;
+          done?.classList.add("is-on");
+          done?.scrollIntoView({ block: "center", behavior: "smooth" });
+        });
+      });
+    </script>
+  </body>
+</html>

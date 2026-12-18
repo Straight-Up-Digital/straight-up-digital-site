@@ -1,0 +1,16 @@
+---
+import L from "../../../layouts/demos/StayLayout.astro";
+import { base } from "../../../data/demos/stay";
+const near = [["Kowie River cruises", "5 minutes", "Sunset cruises from the town wharf."], ["Kelly's Beach", "10 minutes", "A long, quiet stretch of sand."], ["Bathurst Pineapple", "20 minutes", "Fresh pineapple and a very big pineapple."], ["Alexandria dune field", "45 minutes", "One of the largest coastal dunes in the world."]];
+---
+<L title="Find us" description="Where the guest house is, how to get here and what to do nearby." current="Find us">
+  <section class="page-hero"><div class="wrap"><span class="eyebrow">Location</span><h1>Easy to find, hard to leave.</h1></div></section>
+  <section class="section" style="padding-top:20px"><div class="wrap" style="display:grid;gap:clamp(28px,5vw,64px);grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr))">
+    <div class="reveal">
+      <div class="pt" style="margin-bottom:20px"><h3>The Riverbend Manor</h3><p>8 Wharf Road, Port Alfred, 6170<br />046 555 0123<br />stay@riverbend.example</p><p><b>Check-in</b> from 2pm. <b>Check-out</b> by 10am. Late arrivals are welcome, just tell us.</p></div>
+      <div class="pt"><h3>Getting here</h3><p><b>From Gqeberha:</b> about 1 hr 45 min on the N2 and R72.<br /><b>From East London:</b> about 1 hr 30 min on the R72.<br /><b>By air:</b> we can arrange transfers from either airport.</p></div>
+    </div>
+    <div class="reveal"><div class="head"><h2 style="font-size:2.4rem">Nearby.</h2></div><div style="display:grid;gap:14px">{near.map(([t, m, d]) => <div class="pt"><h3>{t} <small style="font:500 .8rem var(--body);color:var(--accent-text);letter-spacing:.1em;text-transform:uppercase;margin-left:8px">{m}</small></h3><p>{d}</p></div>)}</div></div>
+  </div></section>
+  <section class="section" style="padding-top:0"><div class="wrap" style="text-align:center"><a class="btn btn--solid" href={`${base}/enquire/`}>Check availability</a></div></section>
+</L>

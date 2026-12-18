@@ -1,10 +1,10 @@
 // Serves each demo from its own subdomain.
 const demoRoots = {
-  "solar.straightupdigital.co.za": "/demos/one-page-starter",
-  "accounting.straightupdigital.co.za": "/demos/five-page-business",
-  "stay.straightupdigital.co.za": "/demos/guest-house",
-  "booking.straightupdigital.co.za": "/demos/bookings-appointments",
-  "shop.straightupdigital.co.za": "/demos/small-online-shop",
+  "solar.straightupdigital.co.za": "/demos/solar",
+  "accounting.straightupdigital.co.za": "/demos/accounting",
+  "stay.straightupdigital.co.za": "/demos/stay",
+  "booking.straightupdigital.co.za": "/demos/booking",
+  "shop.straightupdigital.co.za": "/demos/shop",
 };
 
 const isFile = (pathname) => /\.[a-z0-9]+$/i.test(pathname);

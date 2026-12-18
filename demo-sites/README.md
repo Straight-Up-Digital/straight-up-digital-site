@@ -1,8 +1,12 @@
 # Demo subdomains
 
 solar, accounting, stay, booking and shop .straightupdigital.co.za.
-The pages in `public/` are the built files supplied by Manus, edited by hand since. There is no separate source project.
+
+The demos are real Astro pages in this repo (`src/pages/demos/<name>/`), using the photos in `public/demo-photos/`.
+`demo-sites/public/` is generated and not committed. Do not edit it by hand.
 
 Deploy from the repository root:
 
-    npx wrangler deploy --config demo-sites/wrangler.jsonc
+    npm run deploy:demos
+
+That builds the site, copies the five demos into `demo-sites/public`, and deploys the `soft-flower-5873` Worker.

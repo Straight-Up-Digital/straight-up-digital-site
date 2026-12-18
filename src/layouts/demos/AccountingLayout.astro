@@ -1,0 +1,29 @@
+---
+import DemoShell from "./DemoShell.astro";
+import "../../styles/demos/accounting.css";
+interface Props { title: string; description: string; current?: string }
+const { title, description, current = "" } = Astro.props;
+const b = "/demos/accounting";
+const nav = [["Services", `${b}/services/`], ["About", `${b}/about/`], ["Case studies", `${b}/case-studies/`], ["Contact", `${b}/contact/`]];
+---
+<DemoShell title={`${title} | Salt & Stone Accounting`} description={description} themeColor="#faf8f5" plan="website-five-page-business">
+  <header slot="header" class="hd">
+    <div class="wrap">
+      <a class="brand" href={`${b}/`}>Salt &amp; Stone<small>Accounting &amp; Advisory</small></a>
+      <button class="menu" data-menu-button aria-expanded="false" aria-controls="acc-nav">Menu</button>
+      <nav id="acc-nav" aria-label="Main">
+        {nav.map(([l, h]) => <a href={h} aria-current={current === l ? "page" : undefined}>{l}</a>)}
+        <a class="btn btn--solid" href={`${b}/contact/#book`}>Book a free review</a>
+      </nav>
+    </div>
+  </header>
+  <slot />
+  <footer slot="footer" class="foot">
+    <div class="wrap foot__grid">
+      <div><div class="brand" style="color:#fff;margin-bottom:12px">Salt &amp; Stone<small style="color:#e6a56f">Accounting &amp; Advisory</small></div><p style="opacity:.75;max-width:34ch">Plain-English accounting, tax and advice for owner-run businesses on the Sunshine Coast.</p></div>
+      <div><h4>Explore</h4><ul>{nav.map(([l, h]) => <li><a href={h}>{l}</a></li>)}</ul></div>
+      <div><h4>Visit</h4><ul><li>12 Harbour Lane, Port Alfred</li><li>Mon to Fri, 8am to 5pm</li><li>046 555 0188</li><li>hello@saltandstone.example</li></ul></div>
+    </div>
+    <div class="wrap foot__demo">Salt &amp; Stone is a made-up business. This site shows the Five-Page Business package from Straight Up Digital.</div>
+  </footer>
+</DemoShell>

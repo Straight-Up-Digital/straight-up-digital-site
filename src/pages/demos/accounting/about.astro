@@ -1,0 +1,17 @@
+---
+import L from "../../../layouts/demos/AccountingLayout.astro";
+import Photo from "../../../components/demo/Photo.astro";
+const b = "/demos/accounting";
+const team = [["team-1", "Sipho Dlamini", "Founding partner, CA(SA)", "Started Salt & Stone after fifteen years at a big firm, because small businesses deserved the same quality of advice."], ["team-2", "Karen Louw", "Tax and compliance", "Our SARS whisperer. Calm, thorough and usually already ahead of the deadline."], ["team-3", "Raj Naidoo", "Advisory", "Helps owners understand their numbers well enough to make confident decisions."]];
+const values = [["Plain English", "If a sentence needs an accounting degree, we rewrite it."], ["No surprises", "Fixed fees and early warnings, never a shock invoice."], ["Local", "We live here, we use the same shops, and we pick up the phone."]];
+---
+<L title="About" description="Meet the team behind Salt & Stone Accounting." current="About">
+  <section class="page-hero"><div class="wrap"><span class="eyebrow">About us</span><h1>Accountants who'd rather be understood than impressive.</h1></div></section>
+  <section class="section" style="padding-top:20px"><div class="wrap split">
+    <div class="reveal"><h2 style="font-size:clamp(1.8rem,3.6vw,2.6rem);margin-bottom:18px">Started on a kitchen table in 2011.</h2><p>Salt &amp; Stone began when a few local business owners asked Sipho for help with their books. Word got around. Fifteen years later we look after more than 140 businesses between Kenton and Alexandria.</p><p>We're still small on purpose. You'll always know who is working on your file, and they'll know your business.</p></div>
+    <div class="ph reveal"><Photo demo="accounting" name="about" alt="A small team around a table reviewing documents" sizes="(max-width: 860px) 100vw, 50vw" /></div>
+  </div></section>
+  <section class="section" style="background:var(--surface-2)"><div class="wrap"><div class="head"><span class="eyebrow">What we stand for</span><h2>Three habits.</h2></div><div class="grid g3">{values.map(([t, d]) => <div class="card reveal"><h3>{t}</h3><p>{d}</p></div>)}</div></div></section>
+  <section class="section"><div class="wrap"><div class="head"><span class="eyebrow">The team</span><h2>Who you'll deal with.</h2></div><div class="grid g3">{team.map(([i, n, r, d]) => <div class="person reveal"><div class="ph"><Photo demo="accounting" name={i} kind="port" alt={n} sizes="(max-width: 700px) 90vw, 30vw" /></div><h3>{n}</h3><span>{r}</span><p>{d}</p></div>)}</div></div></section>
+  <section class="section" style="padding-top:0"><div class="wrap"><div class="band"><h2>Come and say hello.</h2><a class="btn" href={`${b}/contact/#book`}>Book a free review</a></div></div></section>
+</L>

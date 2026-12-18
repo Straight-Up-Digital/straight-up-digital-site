@@ -1,0 +1,41 @@
+---
+import L from "../../../layouts/demos/ShopLayout.astro";
+import Photo from "../../../components/demo/Photo.astro";
+import { products, cats, money } from "../../../data/demos/shop";
+---
+<L title="Shop" description="Browse coffee, pantry, homeware and gifts." current="Shop">
+  <section class="page-hero"><div class="wrap"><span class="eyebrow">Shop</span><h1>Everything we make and love.</h1></div></section>
+  <section class="section" style="padding-top:20px"><div class="wrap">
+    <div class="filters" role="group" aria-label="Filter products">{cats.map((c, i) => <button type="button" data-filter={c} aria-pressed={i === 0 ? "true" : "false"}>{c}</button>)}</div>
+    <div class="pgrid">
+      {products.map((p) => (
+        <article class="prod" id={p.id} data-cat={p.cat}>
+          <button class="ph" type="button" data-view={p.id} aria-label={`View ${p.name}`}><Photo demo="shop" name={p.photo} kind="sq" alt={p.name} sizes="(max-width: 600px) 90vw, 25vw" /></button>
+          <div class="in"><small>{p.cat}</small><h3>{p.name}</h3><p>{p.note}</p><div class="buy"><b>{money(p.price)}</b><button class="btn btn--solid" type="button" data-add={p.id}>Add</button></div></div>
+        </article>
+      ))}
+    </div>
+  </div></section>
+  <dialog class="pd" id="pd" aria-labelledby="pd-name"><button class="x" type="button" data-pd-close aria-label="Close">×</button><div class="g"><div class="ph"><img id="pd-img" alt="" width="800" height="800" /></div><div class="in"><small id="pd-cat" style="font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--accent-text);font-size:.75rem"></small><h2 id="pd-name"></h2><b id="pd-price" style="font:700 1.6rem var(--display)"></b><p id="pd-detail"></p><button class="btn btn--solid" type="button" id="pd-add">Add to basket</button></div></div></dialog>
+  <script is:inline type="application/json" id="pd-data" set:html={JSON.stringify(products.map((p) => ({ id: p.id, name: p.name, cat: p.cat, price: money(p.price), detail: p.detail, img: `/demo-photos/shop/${p.photo}-1600.webp` })))}></script>
+</L>
+<script>
+  const data: { id: string; name: string; cat: string; price: string; detail: string; img: string }[] = JSON.parse(document.getElementById("pd-data")!.textContent!);
+  const dlg = document.getElementById("pd") as HTMLDialogElement;
+  const buttons = document.querySelectorAll<HTMLButtonElement>("[data-filter]");
+  buttons.forEach((b) => b.addEventListener("click", () => {
+    buttons.forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+    document.querySelectorAll<HTMLElement>(".prod").forEach((p) => (p.hidden = b.dataset.filter !== "All" && p.dataset.cat !== b.dataset.filter));
+  }));
+  const show = (id: string) => {
+    const p = data.find((d) => d.id === id); if (!p) return;
+    (document.getElementById("pd-img") as HTMLImageElement).src = p.img; (document.getElementById("pd-img") as HTMLImageElement).alt = p.name;
+    document.getElementById("pd-name")!.textContent = p.name; document.getElementById("pd-cat")!.textContent = p.cat;
+    document.getElementById("pd-price")!.textContent = p.price; document.getElementById("pd-detail")!.textContent = p.detail;
+    document.getElementById("pd-add")!.dataset.add = p.id; dlg.showModal();
+  };
+  document.querySelectorAll<HTMLElement>("[data-view]").forEach((b) => b.addEventListener("click", () => show(b.dataset.view!)));
+  dlg.addEventListener("click", (e) => { if (e.target === dlg || (e.target as Element).closest("[data-pd-close]")) dlg.close(); });
+  document.getElementById("pd-add")!.addEventListener("click", () => setTimeout(() => dlg.close(), 150));
+  if (location.hash) show(location.hash.slice(1));
+</script>
