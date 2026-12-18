@@ -1,0 +1,24 @@
+---
+import L from "../../../layouts/demos/AccountingLayout.astro";
+const b = "/demos/accounting";
+const list: any[][] = [
+  ["Bookkeeping and payroll", "Your books, up to date every month.", ["Monthly bookkeeping and bank reconciliation", "Payslips, UIF and PAYE", "Supplier and customer statements", "Cloud accounting set-up and training"], [["Sole trader", "up to 50 transactions", "R950"], ["Small business", "up to 200 transactions", "R2,400"], ["Growing business", "payroll included", "R4,800"]]],
+  ["Tax and SARS", "On time, correct and less stressful.", ["Individual and company returns", "Provisional tax planning", "VAT registration and returns", "Support with SARS audits and queries"], [["Individual return", "per year", "R850"], ["Company return", "per year", "R2,200"], ["VAT returns", "per month", "R650"]]],
+  ["Annual financials and compliance", "Year-end without the scramble.", ["Annual financial statements", "CIPC annual returns", "Director and share records", "Independent review where required"], [["Close corporation", "per year", "R3,500"], ["Private company", "per year", "R6,500"]]],
+  ["Advice and cashflow", "Decisions backed by your own numbers.", ["Quarterly review meetings", "Budgets and cashflow forecasts", "Pricing and margin checks", "Planning for growth, hiring or a sale"], [["Quarterly review", "per quarter", "R1,800"], ["Annual plan", "once a year", "R4,500"]]],
+];
+const faqs = [["Do you work with businesses outside Port Alfred?", "Yes. Most of what we do is online, so we look after clients across the Eastern Cape."], ["Can you take over from my current accountant?", "Yes. We handle the handover and get your records from them."], ["What if I'm behind with SARS?", "Come and see us. We've helped a lot of people catch up and the first step is knowing exactly where you are."]];
+---
+<L title="Services" description="Bookkeeping, tax, annual financials and advice with clear starting prices." current="Services">
+  <section class="page-hero"><div class="wrap"><span class="eyebrow">Services</span><h1>Clear services. Clear prices.</h1><p class="lede">Starting prices for the work most clients need. We confirm your exact fee in writing after a free review.</p></div></section>
+  <div class="wrap">
+    {list.map(([t, tag, inc, prices]) => (
+      <section class="svc reveal">
+        <div><h2>{t}</h2><p class="lede" style="font-size:1.05rem">{tag}</p><ul class="ticks" style="margin-top:20px">{inc.map((i: string) => <li>{i}</li>)}</ul></div>
+        <div>{prices.map(([n, d, p]: string[]) => <div class="price"><b>{n}</b><em>from {p}</em><span>{d}</span></div>)}</div>
+      </section>
+    ))}
+  </div>
+  <section class="section"><div class="wrap" style="max-width:860px"><div class="head"><span class="eyebrow">Questions</span><h2>Good to know.</h2></div><div class="faq">{faqs.map(([q, a]) => <details><summary>{q}</summary><p>{a}</p></details>)}</div></div></section>
+  <section class="section" style="padding-top:0"><div class="wrap"><div class="band"><h2>Want an exact price for your business?</h2><a class="btn" href={`${b}/contact/#book`}>Book a free review</a></div></div></section>
+</L>

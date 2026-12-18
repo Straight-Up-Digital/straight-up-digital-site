@@ -1,0 +1,29 @@
+---
+import DemoShell from "./DemoShell.astro";
+import "../../styles/demos/booking.css";
+import { base } from "../../data/demos/booking";
+interface Props { title: string; description: string; current?: string }
+const { title, description, current = "" } = Astro.props;
+const nav = [["Services", `${base}/services/`], ["Team", `${base}/team/`], ["Visit", `${base}/#visit`]];
+---
+<DemoShell title={`${title} | Studio Veld`} description={description} themeColor="#f3ede4" plan="website-booking-site">
+  <header slot="header" class="hd">
+    <div class="wrap">
+      <a class="brand" href={`${base}/`}>Studio<i>.</i>Veld</a>
+      <button class="menu" data-menu-button aria-expanded="false" aria-controls="bk-nav">Menu</button>
+      <nav id="bk-nav" aria-label="Main">
+        {nav.map(([l, h]) => <a href={h} aria-current={current === l ? "page" : undefined}>{l}</a>)}
+        <a class="btn btn--solid" href={`${base}/book/`}>Book a chair</a>
+      </nav>
+    </div>
+  </header>
+  <slot />
+  <footer slot="footer" class="foot">
+    <div class="wrap foot__grid">
+      <div><div class="brand" style="color:#fff;margin-bottom:12px">Studio<i>.</i>Veld</div><p style="opacity:.75;max-width:32ch">Hair, colour and barbering in Port Alfred. Walk-ins welcome, bookings preferred.</p></div>
+      <div><h4>Explore</h4><ul>{nav.map(([l, h]) => <li><a href={h}>{l}</a></li>)}<li><a href={`${base}/book/`}>Book online</a></li></ul></div>
+      <div id="visit"><h4>Visit</h4><ul><li>21 Campbell Street, Port Alfred</li><li>Tue to Fri 9am to 6pm</li><li>Sat 8am to 3pm</li><li>046 555 0177</li></ul></div>
+    </div>
+    <div class="wrap foot__demo">Studio Veld is a made-up business. This site shows the Bookings &amp; Appointments package from Straight Up Digital.</div>
+  </footer>
+</DemoShell>

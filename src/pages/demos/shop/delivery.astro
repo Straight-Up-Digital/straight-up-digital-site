@@ -1,0 +1,15 @@
+---
+import L from "../../../layouts/demos/ShopLayout.astro";
+const info = [["Delivery", "Courier to your door anywhere in South Africa. R65 flat rate, free over R600."], ["How long?", "Orders pack within two working days. Most arrive in 2 to 4 days after that."], ["Collect in store", "Free click and collect from 3 Mill Lane, Mon to Sat 7am to 4pm."], ["Returns", "Not happy? Tell us within 14 days and we'll make it right."]];
+---
+<L title="Delivery and contact" description="Delivery times, collection and how to reach us." current="Delivery">
+  <section class="page-hero"><div class="wrap"><span class="eyebrow">Delivery and contact</span><h1>Getting it to you.</h1></div></section>
+  <section class="section" style="padding-top:20px"><div class="wrap grid g2">
+    <div class="grid" style="gap:14px">{info.map(([t, d]) => <div class="pt reveal"><h3>{t}</h3><p>{d}</p></div>)}</div>
+    <div class="pt" style="padding:clamp(22px,4vw,36px)">
+      <h3 style="font-size:1.6rem">Questions? Ask away.</h3>
+      <form class="form" data-demo-form><label>Name<input name="name" required autocomplete="name" /></label><label>Email<input name="email" type="email" required autocomplete="email" /></label><label>Message<textarea name="msg" required></textarea></label><button class="btn btn--solid btn--block" type="submit">Send message</button></form>
+      <div class="sent" data-demo-sent><h3>Thanks, got it.</h3><p>On a real site this would reach the shop. In this demo nothing is sent.</p></div>
+    </div>
+  </div></section>
+</L>

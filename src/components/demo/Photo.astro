@@ -1,0 +1,28 @@
+---
+/** A demo photo with a phone-sized and a full-size version, and the right shape reserved so nothing jumps. */
+interface Props {
+  demo: string;
+  name: string;
+  alt: string;
+  kind?: "land" | "wide" | "port" | "sq";
+  eager?: boolean;
+  sizes?: string;
+  class?: string;
+}
+const { demo, name, alt, kind = "land", eager = false, sizes = "(max-width: 800px) 100vw, 50vw", class: cls = "" } = Astro.props;
+const shape = { land: [1536, 1024], wide: [1680, 944], port: [1088, 1456], sq: [1264, 1264] }[kind];
+const base = `/demo-photos/${demo}/${name}`;
+---
+
+<img
+  class={cls}
+  src={`${base}-800.webp`}
+  srcset={`${base}-800.webp 800w, ${base}-1600.webp ${shape[0]}w`}
+  sizes={sizes}
+  width={shape[0]}
+  height={shape[1]}
+  alt={alt}
+  loading={eager ? "eager" : "lazy"}
+  fetchpriority={eager ? "high" : undefined}
+  decoding="async"
+/>

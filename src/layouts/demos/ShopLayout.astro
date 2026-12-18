@@ -1,0 +1,114 @@
+---
+import DemoShell from "./DemoShell.astro";
+import "../../styles/demos/shop.css";
+import { base, products, money } from "../../data/demos/shop";
+interface Props { title: string; description: string; current?: string }
+const { title, description, current = "" } = Astro.props;
+const nav = [["Shop", `${base}/shop/`], ["Our story", `${base}/story/`], ["Delivery", `${base}/delivery/`]];
+---
+<DemoShell title={`${title} | Sunshine Coast Roastery & Pantry`} description={description} themeColor="#f4ece0" plan="website-online-shop">
+  <header slot="header" class="hd">
+    <div class="free">Free delivery on orders over R600</div>
+    <div class="wrap">
+      <a class="brand" href={`${base}/`}><i aria-hidden="true">S</i><span>Sunshine Coast<small>Roastery &amp; Pantry</small></span></a>
+      <nav id="shop-nav" aria-label="Main">{nav.map(([l, h]) => <a href={h} aria-current={current === l ? "page" : undefined}>{l}</a>)}</nav>
+      <div class="actions">
+        <button class="cartbtn" type="button" data-cart-open aria-label="Open basket"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 8h14l-1 12H6zM9 8a3 3 0 016 0"/></svg>Basket<b data-cart-count>0</b></button>
+        <button class="menu" data-menu-button aria-expanded="false" aria-controls="shop-nav">Menu</button>
+      </div>
+    </div>
+  </header>
+  <slot />
+  <div slot="footer">
+    <div class="scrim" data-scrim></div>
+    <aside class="drawer" data-drawer aria-label="Your basket" data-products={JSON.stringify(products.map((p) => ({ id: p.id, name: p.name, price: p.price, img: `/demo-photos/shop/${p.photo}-800.webp` })))}>
+      <header><h2>Your basket</h2><button class="menu" style="display:block" type="button" data-cart-close>Close</button></header>
+      <div class="body" data-cart-body></div>
+      <footer data-cart-foot>
+        <div class="bar" aria-hidden="true"><i data-bar></i></div>
+        <p style="margin:0;font-size:.9rem" data-ship></p>
+        <div class="tot"><span>Delivery</span><span data-delivery></span></div>
+        <div class="tot big"><span>Total</span><span data-total></span></div>
+        <form class="form" data-checkout hidden>
+          <label>Name<input name="name" required autocomplete="name" /></label>
+          <label>Mobile<input name="tel" type="tel" required autocomplete="tel" /></label>
+          <label>Delivery address<input name="addr" required autocomplete="street-address" /></label>
+          <button class="btn btn--solid btn--block" type="submit">Place order</button>
+        </form>
+        <button class="btn btn--solid btn--block" type="button" data-to-checkout>Checkout</button>
+        <div class="sent" data-done style="padding:18px"><h3 style="font-size:1.3rem">Order received, thank you.</h3><p style="margin:0">On a real site this order would arrive on WhatsApp and by email. In this demo nothing is sent.</p></div>
+      </footer>
+    </aside>
+    <div class="toast" data-toast role="status"></div>
+    <footer class="foot">
+      <div class="wrap foot__grid">
+        <div><div class="brand" style="margin-bottom:12px"><i style="background:var(--bg);color:var(--ink)" aria-hidden="true">S</i>Sunshine Coast Roastery</div><p style="opacity:.75;max-width:34ch">Small-batch coffee and good pantry things, roasted and packed in Port Alfred.</p></div>
+        <div><h4>Shop</h4><ul>{nav.map(([l, h]) => <li><a href={h}>{l}</a></li>)}</ul></div>
+        <div><h4>Visit</h4><ul><li>3 Mill Lane, Port Alfred</li><li>Mon to Sat, 7am to 4pm</li><li>orders@sunshineroastery.example</li></ul></div>
+      </div>
+      <div class="wrap foot__demo">Sunshine Coast Roastery &amp; Pantry is a made-up business. This site shows the Small Online Shop package from Straight Up Digital.</div>
+    </footer>
+  </div>
+</DemoShell>
+<script>
+  type Item = { id: string; qty: number };
+  const drawer = document.querySelector<HTMLElement>("[data-drawer]")!;
+  const items: { id: string; name: string; price: number; img: string }[] = JSON.parse(drawer.dataset.products!);
+  const scrim = document.querySelector<HTMLElement>("[data-scrim]")!;
+  const body = drawer.querySelector<HTMLElement>("[data-cart-body]")!;
+  const toast = document.querySelector<HTMLElement>("[data-toast]")!;
+  const checkout = drawer.querySelector<HTMLFormElement>("[data-checkout]")!;
+  const toCheckout = drawer.querySelector<HTMLButtonElement>("[data-to-checkout]")!;
+  const done = drawer.querySelector<HTMLElement>("[data-done]")!;
+  let cart: Item[] = [];
+  try { cart = JSON.parse(sessionStorage.getItem("sc-cart") || "[]"); } catch { cart = []; }
+  const save = () => { try { sessionStorage.setItem("sc-cart", JSON.stringify(cart)); } catch { /* demo works without storage */ } };
+  const zar = (n: number) => "R" + n.toLocaleString("en-ZA");
+  const FREE = 600, SHIP = 65;
+  const render = () => {
+    const count = cart.reduce((n, i) => n + i.qty, 0);
+    document.querySelectorAll("[data-cart-count]").forEach((c) => (c.textContent = String(count)));
+    const sub = cart.reduce((n, i) => n + i.qty * (items.find((p) => p.id === i.id)?.price ?? 0), 0);
+    body.innerHTML = cart.length ? "" : '<p class="empty">Your basket is empty.<br>Add something nice.</p>';
+    cart.forEach((i) => {
+      const p = items.find((x) => x.id === i.id)!;
+      const row = document.createElement("div"); row.className = "line";
+      row.innerHTML = `<img src="${p.img}" alt="" width="64" height="64"><div><b>${p.name}</b><div class="qty"><button type="button" data-dec="${p.id}" aria-label="Fewer">−</button><span>${i.qty}</span><button type="button" data-inc="${p.id}" aria-label="More">+</button></div></div><b>${zar(p.price * i.qty)}</b>`;
+      body.appendChild(row);
+    });
+    const ship = !cart.length ? 0 : sub >= FREE ? 0 : SHIP;
+    (drawer.querySelector("[data-bar]") as HTMLElement).style.width = Math.min(100, (sub / FREE) * 100) + "%";
+    drawer.querySelector("[data-ship]")!.textContent = !cart.length ? "" : sub >= FREE ? "You've got free delivery." : `Add ${zar(FREE - sub)} more for free delivery.`;
+    drawer.querySelector("[data-delivery]")!.textContent = !cart.length ? "-" : ship ? zar(ship) : "Free";
+    drawer.querySelector("[data-total]")!.textContent = zar(sub + ship);
+    toCheckout.disabled = !cart.length;
+  };
+  const open = (on: boolean) => {
+    drawer.toggleAttribute("data-open", on); scrim.toggleAttribute("data-open", on);
+    if (!on) { checkout.hidden = true; toCheckout.hidden = false; }
+  };
+  const flash = (t: string) => { toast.textContent = t; toast.classList.add("on"); setTimeout(() => toast.classList.remove("on"), 1800); };
+  document.addEventListener("click", (e) => {
+    const t = e.target as Element;
+    const add = t.closest<HTMLElement>("[data-add]");
+    if (add) {
+      const id = add.dataset.add!, hit = cart.find((i) => i.id === id);
+      hit ? hit.qty++ : cart.push({ id, qty: 1 });
+      save(); render(); flash("Added to basket"); done.classList.remove("is-on"); return;
+    }
+    if (t.closest("[data-cart-open]")) { open(true); return; }
+    if (t.closest("[data-cart-close]") || t === scrim) { open(false); return; }
+    const inc = t.closest<HTMLElement>("[data-inc]"), dec = t.closest<HTMLElement>("[data-dec]");
+    if (inc || dec) {
+      const id = (inc ?? dec)!.dataset[inc ? "inc" : "dec"]!, hit = cart.find((i) => i.id === id)!;
+      hit.qty += inc ? 1 : -1; if (hit.qty <= 0) cart = cart.filter((i) => i !== hit);
+      save(); render();
+    }
+  });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") open(false); });
+  toCheckout.addEventListener("click", () => { checkout.hidden = false; toCheckout.hidden = true; });
+  checkout.addEventListener("submit", (e) => {
+    e.preventDefault(); cart = []; save(); render(); checkout.hidden = true; toCheckout.hidden = true; done.classList.add("is-on");
+  });
+  render();
+</script>

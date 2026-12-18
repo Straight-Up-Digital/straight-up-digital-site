@@ -43,3 +43,10 @@
 # The /*.ico policy applies to the current root favicon.
 /favicon.ico
   Cache-Control: public, max-age=604800
+
+# Demo site photos and fonts
+/demo-photos/*
+  Cache-Control: public, max-age=604800
+
+/demo-fonts/*
+  Cache-Control: public, max-age=31536000, immutable

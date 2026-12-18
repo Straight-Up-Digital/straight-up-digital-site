@@ -1,0 +1,86 @@
+---
+import L from "../../../layouts/demos/AccountingLayout.astro";
+import Photo from "../../../components/demo/Photo.astro";
+const b = "/demos/accounting";
+const services = [
+  ["01", "Bookkeeping and payroll", "Monthly books, bank reconciliations and payslips, done on time so you always know where you stand."],
+  ["02", "Tax and SARS", "Provisional tax, VAT and returns filed correctly, plus someone to deal with SARS when letters arrive."],
+  ["03", "Annual financials", "Year-end statements and CIPC filings for companies and close corporations, without the last-minute panic."],
+  ["04", "Advice and cashflow", "A quarterly sit-down on margins, pricing and what you can afford to do next."],
+];
+const team = [["team-1", "Sipho Dlamini", "Founding partner, CA(SA)", "Twenty years helping owner-run businesses get their books in order."], ["team-2", "Karen Louw", "Tax and compliance", "Keeps SARS happy and your provisional tax predictable."], ["team-3", "Raj Naidoo", "Advisory", "Turns the numbers into decisions you can act on."]];
+---
+<L title="Your numbers, properly understood" description="Demo of a five-page website for an accounting and advisory firm.">
+  <section class="hero">
+    <div class="wrap">
+      <div>
+        <span class="eyebrow">Port Alfred accountants</span>
+        <h1>Your numbers, <em>properly understood.</em></h1>
+        <p class="lede">Bookkeeping, tax and honest advice for owner-run businesses. We explain things in plain English and we answer the phone.</p>
+        <div style="display:flex;gap:12px;flex-wrap:wrap"><a class="btn btn--solid" href={`${b}/contact/#book`}>Book a free 30-minute review</a><a class="btn btn--ghost" href={`${b}/services/`}>See what we do</a></div>
+      </div>
+      <div class="stack">
+        <div class="ph"><Photo demo="accounting" name="hero" kind="wide" eager alt="Two colleagues working on laptops at a bright office desk" sizes="(max-width: 860px) 100vw, 45vw" /></div>
+        <div class="float"><b>15 yrs</b><span>looking after local business books</span></div>
+      </div>
+    </div>
+  </section>
+  <div class="trust"><div class="wrap"><span>Registered tax practitioners</span><span>CIPC and SARS filings</span><span>Xero and Sage partners</span><span>Fixed monthly fees</span></div></div>
+
+  <section class="section">
+    <div class="wrap">
+      <div class="head reveal"><span class="eyebrow">What we do</span><h2>Everything the business needs, nothing it doesn't.</h2></div>
+      <div class="grid g4">
+        {services.map(([n, t, d]) => <a class="card reveal" href={`${b}/services/`}><span class="num">{n}</span><h3>{t}</h3><p>{d}</p><span class="more">Learn more →</span></a>)}
+      </div>
+    </div>
+  </section>
+
+  <section class="section" style="background:var(--surface-2)">
+    <div class="wrap split">
+      <div class="ph reveal"><Photo demo="accounting" name="service-3" alt="A handshake over a signed contract" sizes="(max-width: 860px) 100vw, 50vw" /></div>
+      <div class="reveal">
+        <span class="eyebrow">How we work</span>
+        <h2 style="font-size:clamp(2rem,4.4vw,3.2rem)">A simple way of working together.</h2>
+        <div class="way">
+          <div><b>1</b><span><h3>A free 30-minute review</h3><p>We look at what you have now and tell you what's worth fixing. No charge, no obligation.</p></span></div>
+          <div><b>2</b><span><h3>One fixed monthly fee</h3><p>You know what it costs before we start, and it stays that way unless the scope changes.</p></span></div>
+          <div><b>3</b><span><h3>Regular check-ins</h3><p>A short call each quarter so there are no surprises at year-end.</p></span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section dark">
+    <div class="wrap">
+      <div class="head reveal"><span class="eyebrow">Why clients stay</span><h2>Quietly good at the boring, important stuff.</h2></div>
+      <div class="figs reveal"><div><b>140+</b><span>owner-run businesses</span></div><div><b>98%</b><span>returns filed on time</span></div><div><b>9 yrs</b><span>average client relationship</span></div><div><b>1 day</b><span>typical reply time</span></div></div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="wrap">
+      <div class="head reveal"><span class="eyebrow">Client story</span><h2>From shoebox receipts to a clear picture.</h2></div>
+      <article class="case reveal">
+        <div class="ph"><Photo demo="accounting" name="service-2" alt="A café owner checking orders on a tablet" sizes="(max-width: 860px) 100vw, 55vw" /></div>
+        <div class="in"><span class="eyebrow">Harbour Bean Café</span><h3>Found R4,200 a month hiding in supplier terms.</h3><p>The owner had no idea which products made money. We cleaned up two years of books, set up monthly reporting and renegotiated payment terms.</p><div class="res"><span>+18% margin</span><span>VAT on time</span><span>Quarterly reviews</span></div><a class="btn btn--ghost" style="width:fit-content" href={`${b}/case-studies/`}>More stories</a></div>
+      </article>
+    </div>
+  </section>
+
+  <section class="section" style="background:var(--surface-2)">
+    <div class="wrap">
+      <div class="head reveal"><span class="eyebrow">The team</span><h2>Real people who know your name.</h2></div>
+      <div class="grid g3">
+        {team.map(([img, n, r, d]) => <div class="person reveal"><div class="ph"><Photo demo="accounting" name={img} kind="port" alt={`${n}, ${r}`} sizes="(max-width: 700px) 90vw, 30vw" /></div><h3>{n}</h3><span>{r}</span><p>{d}</p></div>)}
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="wrap" style="display:grid;gap:56px">
+      <p class="q reveal">"They explained our tax position in ten minutes. Our last accountant never managed it in ten years."</p>
+      <div class="band reveal"><h2>Not sure where you stand? Let's look together.</h2><a class="btn" href={`${b}/contact/#book`}>Book a free review</a></div>
+    </div>
+  </section>
+</L>

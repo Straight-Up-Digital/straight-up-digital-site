@@ -1,0 +1,23 @@
+---
+import L from "../../../layouts/demos/StayLayout.astro";
+import Photo from "../../../components/demo/Photo.astro";
+import { rooms, money, base } from "../../../data/demos/stay";
+---
+<L title="Rooms" description="Four guest rooms with rates and features." current="Rooms">
+  <section class="page-hero"><div class="wrap"><span class="eyebrow">Rooms and rates</span><h1>Choose your room.</h1><p class="lede" style="margin-top:18px">All rates are per room, per night, and include breakfast. Rates shown are for this demo.</p></div></section>
+  <section class="section" style="padding-top:20px"><div class="wrap">
+    {rooms.map((r) => (
+      <article class="room reveal" id={r.slug}>
+        <div class="ph"><Photo demo="stay" name={r.photo} alt={r.name} sizes="(max-width: 860px) 100vw, 60vw" /></div>
+        <div class="in">
+          <div class="meta"><span>{r.bed}</span><span>Sleeps {r.sleeps}</span><span>{r.size}</span></div>
+          <h3>{r.name}</h3><p>{r.blurb}</p>
+          <ul class="ticks">{r.feats.map((f) => <li>{f}</li>)}</ul>
+          <div class="rate">{money(r.rate)} <small>a night, breakfast included</small></div>
+          <a class="btn btn--solid" style="width:fit-content" href={`${base}/enquire/?room=${r.slug}`}>Check this room</a>
+        </div>
+      </article>
+    ))}
+    <p style="opacity:.75;font-size:.95rem">Stays of three nights or more: ask about our winter rate.</p>
+  </div></section>
+</L>

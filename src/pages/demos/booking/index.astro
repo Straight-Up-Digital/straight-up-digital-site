@@ -1,0 +1,48 @@
+---
+import L from "../../../layouts/demos/BookingLayout.astro";
+import Photo from "../../../components/demo/Photo.astro";
+import { services, team, money, base } from "../../../data/demos/booking";
+const strip = "Cuts ✦ Colour ✦ Beards ✦ Treatments ✦ Walk-ins welcome ✦ ".repeat(2);
+---
+<L title="Good hair. Good energy." description="Demo of a bookings website for a hair studio with online booking.">
+  <section class="hero">
+    <div class="wrap">
+      <div>
+        <span class="eyebrow">Hair studio · Port Alfred</span>
+        <h1><span>Good hair.</span><span class="o">Good energy.</span></h1>
+        <p class="lede">Cuts, colour and barbering from a team that actually listens. Pick a time online in under a minute.</p>
+        <div style="display:flex;gap:12px;flex-wrap:wrap"><a class="btn btn--solid" href={`${base}/book/`}>Book a chair</a><a class="btn btn--ghost" href={`${base}/services/`}>Services and prices</a></div>
+        <p class="tag">Taking bookings for this week</p>
+      </div>
+      <div class="ph"><Photo demo="booking" name="hero" kind="wide" eager alt="The bright, modern salon floor with mirrors and styling chairs" sizes="(max-width: 860px) 100vw, 45vw" /></div>
+    </div>
+  </section>
+  <div class="marq" aria-hidden="true"><span>{strip}{strip}</span></div>
+
+  <section class="section">
+    <div class="wrap">
+      <div class="head reveal"><span class="eyebrow">What we do</span><h2>Pick your service.</h2></div>
+      <div class="sv">
+        {services.map((s) => <a class="reveal" href={`${base}/book/?service=${s.id}`}><div class="ph"><Photo demo="booking" name={s.photo} alt={s.name} sizes="(max-width: 700px) 100vw, 25vw" /></div><div class="in"><h3>{s.name}</h3><p>{s.blurb}</p><div class="pr"><span>{s.mins} min</span><b>from {money(s.price)}</b></div></div></a>)}
+      </div>
+    </div>
+  </section>
+
+  <section class="section dark">
+    <div class="wrap bignum reveal"><div><b>4.9</b><span>average rating</span></div><div><b>12k</b><span>cuts and counting</span></div><div><b>3</b><span>stylists who know your name</span></div><div><b>60s</b><span>to book online</span></div></div>
+  </section>
+
+  <section class="section">
+    <div class="wrap">
+      <div class="head reveal"><span class="eyebrow">The team</span><h2>Meet your stylist.</h2></div>
+      <div class="grid g3">{team.map((m) => <div class="mem reveal"><div class="ph"><Photo demo="booking" name={m.photo} kind="port" alt={`${m.name}, ${m.role}`} sizes="(max-width: 700px) 90vw, 30vw" /></div><small>{m.spec}</small><h3>{m.name}</h3><p>{m.bio}</p><a class="btn btn--ghost" style="width:fit-content" href={`${base}/book/?stylist=${m.id}`}>Book {m.name}</a></div>)}</div>
+    </div>
+  </section>
+
+  <section class="section" style="background:var(--surface-2)">
+    <div class="wrap split">
+      <div class="ph reveal"><Photo demo="booking" name="interior" alt="The reception area with sofa, shelves of products and warm lighting" sizes="(max-width: 860px) 100vw, 50vw" /></div>
+      <div class="reveal"><span class="eyebrow">The studio</span><h2 style="font-size:clamp(2.2rem,5vw,3.8rem);margin-bottom:18px">A salon you actually want to sit in.</h2><p class="lede">Good coffee, good music and zero pressure to buy anything. We stock the products we use, and we'll tell you honestly what you need.</p><ul class="ticks" style="margin-top:22px"><li>Free consultation with every colour</li><li>Cancel or change up to 12 hours before</li><li>Gift vouchers available in the studio</li></ul><a class="btn btn--solid" href={`${base}/book/`}>Book now</a></div>
+    </div>
+  </section>
+</L>

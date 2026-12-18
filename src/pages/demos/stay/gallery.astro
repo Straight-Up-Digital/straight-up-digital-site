@@ -1,0 +1,20 @@
+---
+import L from "../../../layouts/demos/StayLayout.astro";
+import Photo from "../../../components/demo/Photo.astro";
+const shots = [["hero", "wide", "River view from the veranda"], ["exterior", "land", "The house and veranda"], ["room-1", "land", "The Riverview Suite"], ["breakfast", "land", "Breakfast on the veranda"], ["garden", "land", "The garden and pool"], ["detail", "sq", "Flowers and coffee in bed"], ["lounge", "land", "The lounge fire"], ["room-3", "land", "The Four-Poster room"], ["room-2", "land", "The Beam Loft"], ["room-4", "land", "The Garden Family Room"]] as const;
+---
+<L title="Gallery" description="Photos of the rooms, garden and views." current="Gallery">
+  <section class="page-hero"><div class="wrap"><span class="eyebrow">Gallery</span><h1>A look around.</h1></div></section>
+  <section class="section" style="padding-top:20px"><div class="wrap"><div class="mason">
+    {shots.map(([n, k, a]) => <button type="button" data-lb={`/demo-photos/stay/${n}-1600.webp`} data-alt={a} aria-label={`Open photo: ${a}`}><Photo demo="stay" name={n} kind={k} alt={a} sizes="(max-width: 700px) 100vw, 33vw" /></button>)}
+  </div></div></section>
+  <dialog class="lb" id="lb"><form method="dialog"><button>Close</button></form><img alt="" /></dialog>
+</L>
+<script>
+  const dialog = document.getElementById("lb") as HTMLDialogElement;
+  const big = dialog.querySelector("img")!;
+  document.querySelectorAll<HTMLElement>("[data-lb]").forEach((b) => b.addEventListener("click", () => {
+    big.src = b.dataset.lb!; big.alt = b.dataset.alt ?? ""; dialog.showModal();
+  }));
+  dialog.addEventListener("click", (e) => { if (e.target === dialog) dialog.close(); });
+</script>

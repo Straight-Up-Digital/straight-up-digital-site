@@ -1,0 +1,41 @@
+---
+import L from "../../../layouts/demos/StayLayout.astro";
+import { rooms, money } from "../../../data/demos/stay";
+---
+<L title="Check availability" description="Send a booking enquiry to the guest house." current="">
+  <section class="page-hero"><div class="wrap"><span class="eyebrow">Enquire</span><h1>Tell us your dates.</h1><p class="lede" style="margin-top:18px">We'll confirm availability and your total by email, usually the same day.</p></div></section>
+  <section class="section" style="padding-top:20px"><div class="wrap" style="display:grid;gap:clamp(28px,5vw,64px);grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr))">
+    <div class="pt" style="padding:clamp(22px,4vw,40px)">
+      <form class="form" data-demo-form id="enq">
+        <div class="row"><label>Arrive<input type="date" name="in" id="in" required /></label><label>Depart<input type="date" name="out" id="out" required /></label></div>
+        <div class="row"><label>Room<select name="room" id="room">{rooms.map((r) => <option value={r.slug} data-rate={r.rate}>{r.name}</option>)}</select></label><label>Guests<select name="guests"><option>1</option><option selected>2</option><option>3</option><option>4</option></select></label></div>
+        <div class="row"><label>Name<input name="name" required autocomplete="name" /></label><label>Email<input name="email" type="email" required autocomplete="email" /></label></div>
+        <label>Phone<input name="tel" type="tel" autocomplete="tel" /></label>
+        <label>Special requests <small>(optional)</small><textarea name="msg" placeholder="Anniversary, dietary needs, late arrival..."></textarea></label>
+        <button class="btn btn--solid btn--block" type="submit">Send enquiry</button>
+      </form>
+      <div class="sent" data-demo-sent><h3>Thank you, we'll be in touch.</h3><p>On a real site this would email the guest house. In this demo nothing is sent.</p></div>
+    </div>
+    <aside><div class="est"><span style="font-size:.8rem;letter-spacing:.14em;text-transform:uppercase;font-weight:700">Your estimate</span><p id="estText" style="margin:10px 0 4px">Choose your dates to see an estimate.</p><b id="estTotal"></b></div>
+      <div class="pt" style="margin-top:18px"><h3>Good to know</h3><p>Breakfast is included. A 30% deposit secures your booking and the balance is paid on arrival. Free cancellation up to 7 days before.</p></div></aside>
+  </div></section>
+</L>
+<script>
+  const q = new URLSearchParams(location.search);
+  const f = document.getElementById("enq") as unknown as HTMLFormElement;
+  const room = document.getElementById("room") as unknown as HTMLSelectElement, din = document.getElementById("in") as HTMLInputElement, dout = document.getElementById("out") as HTMLInputElement;
+  if (q.get("room")) room.value = q.get("room")!;
+  if (q.get("in")) din.value = q.get("in")!; if (q.get("out")) dout.value = q.get("out")!;
+  if (q.get("guests")) (f.elements.namedItem("guests") as unknown as HTMLSelectElement).value = q.get("guests")!;
+  const today = new Date().toISOString().slice(0, 10); din.min = today;
+  const text = document.getElementById("estText")!, total = document.getElementById("estTotal")!;
+  const update = () => {
+    const nights = Math.round((new Date(dout.value).getTime() - new Date(din.value).getTime()) / 864e5);
+    if (!din.value || !dout.value || !(nights > 0)) { text.textContent = "Choose your dates to see an estimate."; total.textContent = ""; return; }
+    const rate = Number(room.selectedOptions[0].dataset.rate);
+    text.textContent = `${nights} night${nights > 1 ? "s" : ""} in ${room.selectedOptions[0].textContent}, breakfast included`;
+    total.textContent = "R" + (nights * rate).toLocaleString("en-ZA");
+    dout.min = din.value;
+  };
+  [room, din, dout].forEach((e) => e.addEventListener("change", update)); update();
+</script>

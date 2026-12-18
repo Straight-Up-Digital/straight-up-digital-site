@@ -1,0 +1,54 @@
+---
+import L from "../../../layouts/demos/BookingLayout.astro";
+import { services, team } from "../../../data/demos/booking";
+const days = Array.from({ length: 7 }, (_, i) => i);
+const times = ["09:00", "10:30", "12:00", "13:30", "15:00", "16:30"];
+---
+<L title="Book online" description="Choose a service, stylist and time." current="">
+  <section class="page-hero"><div class="wrap"><span class="eyebrow">Book online</span><h1>Pick your time.</h1></div></section>
+  <section class="section" style="padding-top:24px"><div class="wrap bk">
+    <div>
+      <form id="bk" class="form" data-demo-form>
+        <fieldset class="step" style="border:0"><h2><b>1</b>Service</h2><div class="opts">{services.map((s, i) => <label><input type="radio" name="service" value={s.id} data-price={s.price} data-mins={s.mins} data-name={s.name} checked={i === 0} /><span>{s.name}<small>{s.mins} min · from R{s.price}</small></span></label>)}</div></fieldset>
+        <fieldset class="step" style="border:0"><h2><b>2</b>Stylist</h2><div class="opts"><label><input type="radio" name="stylist" value="any" data-name="First available" checked /><span>First available<small>Fastest option</small></span></label>{team.map((m) => <label><input type="radio" name="stylist" value={m.id} data-name={m.name} /><span>{m.name}<small>{m.spec}</small></span></label>)}</div></fieldset>
+        <fieldset class="step" style="border:0"><h2><b>3</b>Day</h2><div class="opts" id="days"></div></fieldset>
+        <fieldset class="step" style="border:0"><h2><b>4</b>Time</h2><div class="opts" id="times">{times.map((t, i) => <label><input type="radio" name="time" value={t} checked={i === 1} /><span>{t}</span></label>)}</div></fieldset>
+        <div class="step"><h2><b>5</b>Your details</h2><div class="form"><div class="row"><label>Name<input name="name" required autocomplete="name" /></label><label>Mobile<input name="tel" type="tel" required autocomplete="tel" /></label></div><label>Email <small>(for your confirmation)</small><input name="email" type="email" autocomplete="email" /></label><label>Notes <small>(optional)</small><textarea name="msg" placeholder="Reference photos, allergies, anything we should know"></textarea></label></div></div>
+        <button class="btn btn--solid btn--block" type="submit">Confirm booking</button>
+      </form>
+      <div class="sent" data-demo-sent><h3>You're booked in.</h3><p id="done"></p><p>On a real site this would reach the studio and send you a confirmation. In this demo nothing is sent.</p></div>
+    </div>
+    <aside class="summary" aria-live="polite"><h2>Your booking</h2><dl><dt>Service</dt><dd id="s-service"></dd><dt>Stylist</dt><dd id="s-stylist"></dd><dt>When</dt><dd id="s-when"></dd><dt>Duration</dt><dd id="s-mins"></dd></dl><div class="tot" id="s-total"></div><small style="opacity:.65">Pay in the studio. Free changes up to 12 hours before.</small></aside>
+  </div></section>
+</L>
+<script>
+  const form = document.getElementById("bk") as HTMLFormElement;
+  const daysBox = document.getElementById("days")!;
+  const fmt = new Intl.DateTimeFormat("en-ZA", { weekday: "short", day: "numeric", month: "short" });
+  const start = new Date();
+  const open: Date[] = [];
+  for (let i = 1; open.length < 7; i++) { const d = new Date(start); d.setDate(start.getDate() + i); if (d.getDay() !== 0 && d.getDay() !== 1) open.push(d); }
+  open.forEach((d, i) => {
+    const label = document.createElement("label");
+    label.innerHTML = `<input type="radio" name="day" value="${d.toISOString().slice(0, 10)}" ${i === 0 ? "checked" : ""}><span>${fmt.format(d)}</span>`;
+    daysBox.appendChild(label);
+  });
+  const q = new URLSearchParams(location.search);
+  const pick = (name: string, value: string | null) => { const el = form.querySelector<HTMLInputElement>(`input[name=${name}][value="${value}"]`); if (el) el.checked = true; };
+  pick("service", q.get("service")); pick("stylist", q.get("stylist"));
+  const val = (n: string) => form.querySelector<HTMLInputElement>(`input[name=${n}]:checked`)!;
+  const set = (id: string, t: string) => (document.getElementById(id)!.textContent = t);
+  const update = () => {
+    const s = val("service"), st = val("stylist"), d = val("day"), t = val("time");
+    // Marco is off on Wednesdays, so the demo shows how unavailable slots look.
+    const wed = new Date(d.value).getDay() === 3;
+    form.querySelectorAll<HTMLInputElement>("input[name=time]").forEach((i) => (i.disabled = st.value === "marco" && wed && ["09:00", "10:30"].includes(i.value)));
+    if (t.disabled) form.querySelector<HTMLInputElement>("input[name=time]:not(:disabled)")!.checked = true;
+    const t2 = val("time");
+    set("s-service", s.dataset.name!); set("s-stylist", st.dataset.name!);
+    set("s-when", `${fmt.format(new Date(d.value))}, ${t2.value}`); set("s-mins", s.dataset.mins + " min");
+    set("s-total", "from R" + Number(s.dataset.price).toLocaleString("en-ZA"));
+    set("done", `${s.dataset.name} with ${st.dataset.name}, ${fmt.format(new Date(d.value))} at ${t2.value}.`);
+  };
+  form.addEventListener("change", update); update();
+</script>

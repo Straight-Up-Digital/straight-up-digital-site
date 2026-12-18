@@ -1,0 +1,37 @@
+---
+import L from "../../../layouts/demos/ShopLayout.astro";
+import Photo from "../../../components/demo/Photo.astro";
+import { products, money, base } from "../../../data/demos/shop";
+const featured = products.filter((p) => ["house-blend", "honey", "rusks", "gift-box"].includes(p.id));
+const tick = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/></svg>';
+---
+<L title="Small-batch coffee and good pantry things" description="Demo of a small online shop with a working basket.">
+  <section class="hero"><div class="wrap"><div class="box">
+    <div class="ph"><Photo demo="shop" name="hero" kind="wide" eager alt="A barista pouring hot water over coffee in a pour-over" sizes="100vw" /></div>
+    <div class="in"><span class="eyebrow" style="color:#fff;text-shadow:0 1px 8px rgba(0,0,0,.6)">Roasted in Port Alfred</span><h1>Good coffee for slow mornings.</h1><p>Small batches, roasted to order and packed the same week. Plus honey, rusks and the odd nice mug.</p><div style="display:flex;gap:12px;flex-wrap:wrap"><a class="btn btn--solid" style="background:#fff;color:#2a1c14" href={`${base}/shop/`}>Shop now</a><a class="btn btn--ghost" href={`${base}/story/`}>Our story</a></div></div>
+  </div></div></section>
+  <div class="wrap usp"><div set:html={tick + "<span>Roasted to order</span>"}></div><div set:html={tick + "<span>Free delivery over R600</span>"}></div><div set:html={tick + "<span>Packed in 2 working days</span>"}></div><div set:html={tick + "<span>Easy 14-day returns</span>"}></div></div>
+
+  <section class="section">
+    <div class="wrap">
+      <div class="head reveal" style="display:flex;justify-content:space-between;align-items:end;max-width:none;flex-wrap:wrap;gap:16px"><div><span class="eyebrow">Customer favourites</span><h2>Start here.</h2></div><a class="btn btn--ghost" href={`${base}/shop/`}>See everything</a></div>
+      <div class="pgrid">
+        {featured.map((p) => <article class="prod reveal"><a class="ph" href={`${base}/shop/#${p.id}`}><Photo demo="shop" name={p.photo} kind="sq" alt={p.name} sizes="(max-width: 600px) 90vw, 25vw" /></a><div class="in"><small>{p.cat}</small><h3>{p.name}</h3><p>{p.note}</p><div class="buy"><b>{money(p.price)}</b><button class="btn btn--solid" type="button" data-add={p.id}>Add</button></div></div></article>)}
+      </div>
+    </div>
+  </section>
+
+  <section class="section dark">
+    <div class="wrap split">
+      <div class="reveal"><span class="eyebrow">From farm to flame</span><h2 style="font-size:clamp(2.2rem,5vw,3.6rem);margin-bottom:18px">We roast it. We pack it. We know where it came from.</h2><p class="lede">Every coffee is traceable to a farm, roasted in our little roastery on Mill Lane and posted within two working days.</p><p style="margin-top:24px"><a class="btn btn--solid" style="background:#fff;color:#2a1c14" href={`${base}/story/`}>Read our story</a></p></div>
+      <div class="ph reveal"><Photo demo="shop" name="roastery" alt="Freshly roasted coffee beans pouring into the cooling tray" sizes="(max-width: 860px) 100vw, 50vw" /></div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="wrap split">
+      <div class="ph reveal"><Photo demo="shop" name="lifestyle" alt="A breakfast table with coffee, toast, honey and fruit" sizes="(max-width: 860px) 100vw, 50vw" /></div>
+      <div class="reveal"><span class="eyebrow">The Morning Box</span><h2 style="font-size:clamp(2.2rem,5vw,3.6rem);margin-bottom:18px">The gift that gets used.</h2><p class="lede">Coffee, honey, rusks and a speckled mug in one box. Wrapped, with a handwritten note if you like.</p><p style="margin-top:24px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><b style="font:700 1.6rem var(--display)">{money(495)}</b><button class="btn btn--solid" type="button" data-add="gift-box">Add to basket</button></p></div>
+    </div>
+  </section>
+</L>

@@ -1,0 +1,14 @@
+---
+import L from "../../../layouts/demos/ShopLayout.astro";
+import Photo from "../../../components/demo/Photo.astro";
+import { base } from "../../../data/demos/shop";
+---
+<L title="Our story" description="How the roastery started and where the coffee comes from." current="Our story">
+  <section class="page-hero"><div class="wrap"><span class="eyebrow">Our story</span><h1>One small roaster, one big hobby.</h1></div></section>
+  <section class="section" style="padding-top:20px"><div class="wrap split">
+    <div class="reveal"><p class="lede">It started in a garage with a secondhand roaster and a lot of burnt beans. Eight years later we have a proper roastery, a small team and a loyal bunch of customers who'd riot if we changed the House Blend.</p><p>We buy from farms we can name, roast in small batches and pack the same week so what lands on your doorstep is fresh. The honey, rusks and mugs come from friends and neighbours within an hour of the roastery.</p></div>
+    <div class="ph reveal"><Photo demo="shop" name="cafe" alt="The shop counter with coffee machine and shelves of beans and jars" sizes="(max-width: 860px) 100vw, 50vw" /></div>
+  </div></section>
+  <section class="section dark"><div class="wrap"><div class="head"><span class="eyebrow">Where it comes from</span><h2>From a hillside farm to your cup.</h2></div><div class="strip reveal"><div class="ph"><Photo demo="shop" name="origin" alt="Ripe coffee cherries on a misty hillside farm" sizes="33vw" /></div><div class="ph"><Photo demo="shop" name="roastery" alt="Beans pouring out of the roaster" sizes="33vw" /></div><div class="ph"><Photo demo="shop" name="packing" alt="Hands wrapping a parcel with twine" sizes="33vw" /></div></div></div></section>
+  <section class="section"><div class="wrap" style="text-align:center"><h2 style="font-size:clamp(2rem,5vw,3.4rem);margin-bottom:20px">Taste the difference.</h2><a class="btn btn--solid" href={`${base}/shop/`}>Shop the range</a></div></section>
+</L>

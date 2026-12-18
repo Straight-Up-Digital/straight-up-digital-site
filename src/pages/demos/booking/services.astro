@@ -1,0 +1,12 @@
+---
+import L from "../../../layouts/demos/BookingLayout.astro";
+import { services, money, base } from "../../../data/demos/booking";
+const faqs = [["Do I need a consultation first?", "Not for a cut. For a big colour change we recommend a free 15-minute consult so we can quote accurately."], ["What if I'm running late?", "Message us. Up to 10 minutes is fine. After that we may need to shorten the service or rebook."], ["Can I bring a photo?", "Please do. A picture is worth a thousand words and avoids a lot of 'that's not what I meant'."]];
+---
+<L title="Services and prices" description="Services, durations and starting prices." current="Services">
+  <section class="page-hero"><div class="wrap"><span class="eyebrow">Services</span><h1>Prices, plainly.</h1><p class="lede" style="margin-top:18px">Prices start from the amounts below. We confirm exact colour pricing at your consult.</p></div></section>
+  <section class="section" style="padding-top:24px"><div class="wrap"><div class="menu-list">
+    {services.map((s) => <div class="row reveal"><h3>{s.name}</h3><div class="p">{money(s.price)}<small>{s.mins} min</small></div><p>{s.blurb}</p></div>)}
+  </div><p style="margin-top:28px"><a class="btn btn--solid" href={`${base}/book/`}>Book online</a></p></div></section>
+  <section class="section" style="background:var(--surface-2)"><div class="wrap" style="max-width:860px"><div class="head"><span class="eyebrow">Before you book</span><h2>Quick answers.</h2></div><div class="faq">{faqs.map(([q, a]) => <details><summary>{q}</summary><p>{a}</p></details>)}</div></div></section>
+</L>
