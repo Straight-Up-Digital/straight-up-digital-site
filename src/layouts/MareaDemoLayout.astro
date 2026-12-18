@@ -51,7 +51,7 @@ const studioWa = buildMareaWhatsAppUrl(
         --paper: #faf7f1;
         --gold: #d8aa62;
         --gold-light: #e8c98f;
-        --muted: #687370;
+        --muted: #53605d;
         --line: rgba(23, 36, 43, 0.18);
         --serif: "DM Serif Display", Georgia, serif;
         --sans: "Manrope Variable", Arial, sans-serif;
@@ -1525,7 +1525,14 @@ const studioWa = buildMareaWhatsAppUrl(
           color: var(--gold-light);
         }
       }
-    </style>
+    
+        /* Gold text on the cream sections needs a darker shade to be readable. */
+        #marea-story .section-kicker span, #marea-story .eyebrow, #marea-story h2 em,
+        .menu-heading .section-kicker span, .menu-heading h2 em,
+        .gallery-intro .section-kicker span, .gallery-intro h2 em,
+        .book-copy .section-kicker span, .book-copy h2 em,
+        .home-cards .section-kicker span, .book-details span { color: #85591a; }
+</style>
   </head>
   <body>
     <div class="site-shell">

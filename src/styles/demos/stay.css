@@ -67,3 +67,4 @@ dialog.lb img{max-height:86vh;width:auto;margin:auto}dialog.lb form{text-align:r
 .est{padding:20px;background:var(--surface-2);border:1px solid var(--line)}
 .est b{font:600 2rem var(--display)}
 @media(max-width:700px){.hero{min-height:0}.hero__in{padding-block:120px 0}.find{grid-template-columns:1fr 1fr!important}.find input,.find select{padding:0 8px;font-size:.95rem}}
+.btn--solid{background:var(--accent-2)}.btn--solid:hover{filter:brightness(.9)}

@@ -3,7 +3,7 @@
 @font-face{font-family:"DM Sans";font-weight:400;font-display:swap;src:url(/demo-fonts/dm-sans-latin-400-normal.woff2) format("woff2")}
 @font-face{font-family:"DM Sans";font-weight:500;font-display:swap;src:url(/demo-fonts/dm-sans-latin-500-normal.woff2) format("woff2")}
 @font-face{font-family:"DM Sans";font-weight:700;font-display:swap;src:url(/demo-fonts/dm-sans-latin-700-normal.woff2) format("woff2")}
-:root{--display:"Syne",system-ui,sans-serif;--body:"DM Sans",system-ui,sans-serif;--bg:#f3ede4;--ink:#171512;--accent:#e4572e;--accent-2:#c8431d;--accent-text:#c8431d;--on-accent:#fff;--line:#d8cfc1;--surface:#fff;--surface-2:#e8dfd1;--radius:22px;--radius-btn:999px;--foot-bg:#171512;--foot-ink:#f3ede4;--display-weight:800;--display-tracking:-.03em;--field:#fff}
+:root{--display:"Syne",system-ui,sans-serif;--body:"DM Sans",system-ui,sans-serif;--bg:#f3ede4;--ink:#171512;--accent:#e4572e;--accent-2:#b03a17;--accent-text:#b03a17;--on-accent:#fff;--line:#d8cfc1;--surface:#fff;--surface-2:#e8dfd1;--radius:22px;--radius-btn:999px;--foot-bg:#171512;--foot-ink:#f3ede4;--display-weight:800;--display-tracking:-.03em;--field:#fff}
 .hd{position:sticky;top:0;z-index:50;background:rgb(243 237 228 / 92%);backdrop-filter:blur(10px)}
 .hd .wrap{display:flex;justify-content:space-between;align-items:center;min-height:72px;gap:18px}
 .brand{font:800 1.6rem/1 var(--display);text-decoration:none;letter-spacing:-.04em}
@@ -69,3 +69,4 @@
 @media(max-width:900px){.summary{position:static}}
 .map{border-radius:var(--radius);background:var(--surface-2);padding:30px;display:grid;gap:8px}
 .faq details{border-bottom:1.5px solid var(--ink);padding:18px 0}.faq summary{cursor:pointer;font:700 1.2rem var(--display);list-style:none;display:flex;justify-content:space-between;gap:20px}.faq summary::after{content:"+";color:var(--accent);font-size:1.6rem;line-height:1}.faq details[open] summary::after{content:"\2212"}.faq p{margin:12px 0 0;opacity:.8;max-width:60ch}
+.btn--solid{background:var(--accent-2)}.btn--solid:hover{filter:brightness(.9)}

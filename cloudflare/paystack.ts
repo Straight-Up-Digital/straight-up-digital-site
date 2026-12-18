@@ -244,12 +244,33 @@ function timeoutSignal(): AbortSignal | undefined {
   return typeof AbortSignal.timeout === "function" ? AbortSignal.timeout(REQUEST_TIMEOUT_MS) : undefined;
 }
 
+// Best-effort per-visitor limit on starting checkouts, so nobody can hammer Paystack through us.
+// It lives in memory per Worker instance, so pair it with a Cloudflare rate limiting rule on the zone.
+const INITIALIZE_LIMIT = 12;
+const INITIALIZE_WINDOW_MS = 10 * 60 * 1000;
+const initializeHits = new Map<string, { count: number; resetAt: number }>();
+
+function initializeRateLimited(request: Request, nowMs: number): boolean {
+  const ip = request.headers.get("cf-connecting-ip") || "unknown";
+  for (const [key, bucket] of initializeHits) if (bucket.resetAt <= nowMs) initializeHits.delete(key);
+  const bucket = initializeHits.get(ip);
+  if (!bucket) {
+    initializeHits.set(ip, { count: 1, resetAt: nowMs + INITIALIZE_WINDOW_MS });
+    return false;
+  }
+  bucket.count += 1;
+  return bucket.count > INITIALIZE_LIMIT;
+}
+
 export async function handlePaystackInitialize(request: Request, env: CloudflareWorkerEnv, deps: PaystackRouteDeps = {}): Promise<Response> {
   if (env.APP_ENV !== "test" && env.APP_ENV !== "production") return notFound();
   if (request.method !== "POST") return methodNotAllowed("POST");
   const production = env.APP_ENV === "production";
   const secret = production ? webhookApiSecret(env) : testApiSecret(env);
   if (!secret || (!production && !deps.store)) return jsonResponse({ ok: false, code: "checkout_unavailable" }, 503);
+  if (production && initializeRateLimited(request, (deps.now ?? Date.now)())) {
+    return new Response(JSON.stringify({ ok: false, code: "too_many_requests" }), { status: 429, headers: { "Content-Type": "application/json", "Cache-Control": "no-store", "Retry-After": "600" } });
+  }
 
   const body = await parseJsonBody(request);
   if (!body) return jsonResponse({ ok: false, code: "invalid_request" }, 400);
