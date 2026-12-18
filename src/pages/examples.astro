@@ -4,7 +4,7 @@ import CtaBand from "../components/CtaBand.astro";
 import { websiteBuildPackages } from "../data/pricing";
 
 const description =
-  "Open a live demo for each website package: one-page starter, five-page business, restaurant, guest house, bookings and online shop.";
+  "Open a live demo website for a solar installer, accountant, guest house, salon, online shop or café before you choose a fixed-price build from R1,500.";
 const price = (slug: string) => `R${websiteBuildPackages.find((item) => item.slug === slug)!.priceZar.toLocaleString("en-ZA")}`;
 const demos = [
   { title: "One-Page Starter", slug: "one-page-starter", for: "Electrician and solar installer", href: "https://solar.straightupdigital.co.za/", info: "/services/website-design-and-development#package-one-page-starter" },
@@ -16,7 +16,7 @@ const demos = [
 ];
 ---
 
-<BaseLayout title="Live Website Demos | Straight Up Digital" description={description} canonicalPath="/examples">
+<BaseLayout title="Website Demos for Small Business" description={description} canonicalPath="/examples">
   <section class="page-hero">
     <div class="container page-hero__inner">
       <div>
