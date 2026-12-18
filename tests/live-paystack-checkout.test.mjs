@@ -82,3 +82,17 @@ test("production initialization sends only the server-owned amount and approved 
   assert.equal(payload.metadata.customer_whatsapp, "+27 82 123 4567");
   assert.equal(payload.metadata.purchase_type, "recurring");
 });
+
+test("production initialization is rate limited per visitor", async () => {
+  const liveKey = ["sk", "live", "synthetic0123456789abcdef"].join("_");
+  const liveEnv = { APP_ENV: "production", PAYSTACK_SECRET_KEY: liveKey };
+  const send = () => handlePaystackInitialize(new Request("https://site.example/api/paystack/initialize", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "cf-connecting-ip": "203.0.113.77" },
+    body: JSON.stringify({ name: "A", whatsapp: "1", email: "bad", product_id: "x" }),
+  }), liveEnv, {});
+  let last;
+  for (let i = 0; i < 13; i += 1) last = await send();
+  assert.equal(last.status, 429);
+  assert.equal(last.headers.get("retry-after"), "600");
+});

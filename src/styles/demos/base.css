@@ -61,7 +61,7 @@ p{margin:0 0 1em}
 .foot a{text-decoration:none;opacity:.85}
 .foot a:hover{opacity:1;text-decoration:underline}
 .foot__grid{display:grid;gap:32px;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))}
-.foot h4{font-size:1rem;margin-bottom:12px;font-family:var(--body);letter-spacing:.08em;text-transform:uppercase;font-size:.78rem;opacity:.7}
+.foot h3{font-size:1rem;margin-bottom:12px;font-family:var(--body);letter-spacing:.08em;text-transform:uppercase;font-size:.78rem;opacity:.7}
 .foot ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}
 .foot__demo{margin-top:36px;padding-top:20px;border-top:1px solid rgb(255 255 255 / 15%);font-size:.85rem;opacity:.75}
 
