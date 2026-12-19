@@ -25,6 +25,7 @@ const COOKIE = "__Host-sud-crm";
 const PASSWORD_SCHEME = "scrypt_v1";
 const MAX_RUNTIME_PBKDF2_ITERATIONS = 100_000;
 const CONTACT_PAGE_SIZE = 100;
+const CONTACT_PAGE_SIZE_MAX = 500;
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" };
 
 type Role = "owner" | "admin" | "consultant";
@@ -343,8 +344,10 @@ function decodeContactCursor(value: string): ContactCursor | null {
     return null;
   }
 }
-async function listContacts(session: Session, env: Env, cursorToken: string | null): Promise<Response> {
+async function listContacts(session: Session, env: Env, cursorToken: string | null, limitParam: string | null = null): Promise<Response> {
   const db = env.CRM_DB;
+  const requested = limitParam && /^\d{1,4}$/u.test(limitParam) ? Number(limitParam) : CONTACT_PAGE_SIZE;
+  const pageSize = Math.min(CONTACT_PAGE_SIZE_MAX, Math.max(1, requested));
   const cursor = cursorToken ? decodeContactCursor(cursorToken) : null;
   if (cursorToken && !cursor) return err(400, "Invalid contact page cursor");
   const base = `SELECT c.id,c.lead_status,c.pipeline_stage,c.source,c.assigned_user_id,c.lead_source_tier,c.audit_score,c.audit_date,c.next_follow_up_date,c.quote_amount_cents,c.monthly_fee_cents,c.hosting_enabled,c.created_at,c.updated_at,v.ciphertext
@@ -354,24 +357,23 @@ async function listContacts(session: Session, env: Env, cursorToken: string | nu
   const bindings: (string | number)[] = [TENANT];
   if (session.user.role === "consultant") bindings.push(session.user.id);
   if (cursor) bindings.push(cursor.createdAt, cursor.createdAt, cursor.id);
-  bindings.push(CONTACT_PAGE_SIZE + 1);
+  bindings.push(pageSize + 1);
   const rows = await db.prepare(`${base}${assigned}${cursorFilter} ORDER BY c.created_at DESC,c.id DESC LIMIT ?`)
     .bind(...bindings).all<Record<string, unknown>>();
   const resultRows = rows.results || [];
-  const hasMore = resultRows.length > CONTACT_PAGE_SIZE;
-  const contacts = [];
-  for (const row of resultRows.slice(0, CONTACT_PAGE_SIZE)) {
+  const hasMore = resultRows.length > pageSize;
+  const contacts = await Promise.all(resultRows.slice(0, pageSize).map(async (row) => {
     if (typeof row.id !== "string" || typeof row.ciphertext !== "string") throw new Error("Contact PII vault record is missing");
     const pii = await decryptVaultPayload<unknown>(env, vaultContext(TENANT, "contact", row.id), row.ciphertext);
     if (!validContactPii(pii)) throw new Error("Contact PII payload is invalid");
     const { ciphertext: _ciphertext, ...fields } = row;
-    contacts.push({
+    return {
       ...fields,
       business_name: pii.businessName, first_name: pii.firstName, surname: pii.surname, email: pii.email, phone: pii.phone,
       location: pii.location, town: pii.town, website_url: pii.websiteUrl, sector: pii.sector, notes: pii.notes, extra: pii.extra || {},
-    });
-  }
-  const last = resultRows[CONTACT_PAGE_SIZE - 1];
+    };
+  }));
+  const last = resultRows[pageSize - 1];
   const nextCursor = hasMore && typeof last?.id === "string" && typeof last.created_at === "string"
     ? encodeContactCursor({ createdAt: last.created_at, id: last.id })
     : null;
@@ -765,7 +767,7 @@ async function route(request: Request, env: Env): Promise<Response> {
   if (activityMatch && method === "POST") return createActivity(request, session, env, activityMatch[1]);
   const contactMatch = path.match(/^\/api\/contacts\/([A-Za-z0-9_-]{1,128})$/u);
   if (contactMatch && method === "PATCH") return updateContact(request, session, env, contactMatch[1]);
-  if (path === "/api/contacts" && method === "GET") return listContacts(session, env, u.searchParams.get("cursor"));
+  if (path === "/api/contacts" && method === "GET") return listContacts(session, env, u.searchParams.get("cursor"), u.searchParams.get("limit"));
   if (path === "/api/contacts" && method === "POST") return createContact(request, session, env);
   if (path === "/api/enquiries" && method === "GET") return listEnquiries(session, env);
   if (path === "/api/commissions" && method === "GET") return commissionRows(session, env.CRM_DB);
