@@ -99,3 +99,35 @@ input,select,textarea{font-weight:400}
 @media print {
   body.print-report nav, body.print-report header, body.print-report button, body.print-report input, body.print-report select, body.print-report .card > h2, body.print-report .card > p.muted { display: none !important; }
 }
+
+/* Local-CRM look: full-height left rail, slim top bar, KPI cards, chips */
+body.in-app .wrap>.brand{display:none}
+body.in-app .wrap{max-width:none;padding:0}
+body.in-app #app{display:block;margin:0}
+body.in-app #app>.nav{position:fixed;left:0;top:0;bottom:0;width:236px;margin:0;border-radius:0;border:0;border-right:1px solid var(--line2);padding:18px 12px;gap:2px;overflow-y:auto;z-index:5;background:linear-gradient(180deg,#0d130f,#080b09)}
+body.in-app #app>.nav button{display:flex;align-items:center;gap:12px;width:100%;padding:11px 12px;font-size:.92rem}
+body.in-app #app>.nav button svg{flex:none;opacity:.85}
+body.in-app .rail-brand{padding:4px 8px 18px}
+body.in-app .rail-brand img{height:30px;width:auto;display:block}
+body.in-app .rail-foot{margin-top:auto;padding:14px 10px 4px;font-size:.68rem;letter-spacing:.14em;text-transform:uppercase;color:var(--mut);border-top:1px solid var(--line2)}
+body.in-app #app>.nav{display:flex;flex-direction:column}
+body.in-app #app>.card:first-child{margin:0 0 0 236px;border-radius:0;border:0;border-bottom:1px solid var(--line2);box-shadow:none;background:rgba(7,10,8,.85);padding:12px 28px;position:sticky;top:0;z-index:4;backdrop-filter:blur(8px)}
+body.in-app .topbar-title{font-size:1.05rem}
+body.in-app #content{margin-left:236px;padding:22px 28px 60px;max-width:1500px}
+.kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.kpi{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line2);border-top:3px solid var(--lime);border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:4px}
+.kpi span{color:var(--mut);font-size:.72rem;letter-spacing:.1em;text-transform:uppercase}
+.kpi strong{font-size:1.9rem;letter-spacing:-.02em;color:var(--text)}
+.kpi.k2{border-top-color:#6fb1ff}.kpi.k3{border-top-color:#ffb84d}.kpi.k4{border-top-color:#c58bff}.kpi.k5{border-top-color:#3ddc97}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.chip-f{background:rgba(255,255,255,.04);color:var(--mut);border:1px solid var(--line2);border-radius:999px;padding:7px 14px;font-weight:600;font-size:.82rem}
+.chip-f:hover{background:rgba(183,255,0,.08);color:var(--text)}
+.chip-f.on{background:var(--lime);color:var(--ink);border-color:var(--lime)}
+@media(max-width:900px){
+  body.in-app #app>.nav{position:static;width:auto;flex-direction:row;flex-wrap:wrap;border-right:0;border-bottom:1px solid var(--line2);padding:10px}
+  body.in-app #app>.nav button{width:auto;padding:9px 12px}
+  body.in-app .rail-brand,body.in-app .rail-foot{display:none}
+  body.in-app #app>.card:first-child{margin-left:0;position:static}
+  body.in-app #content{margin-left:0;padding:16px 14px 50px}
+  .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+}

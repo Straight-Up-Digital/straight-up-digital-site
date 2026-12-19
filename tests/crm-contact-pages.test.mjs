@@ -15,14 +15,14 @@ test("owner contact consumers follow every cursor page", async () => {
   const paths = [];
   const listAll = install(async path => {
     paths.push(path);
-    if (path === "/contacts") return { contacts: [{ id: "first" }], nextCursor: "cursor-one" };
-    if (path === "/contacts?cursor=cursor-one") return { contacts: [{ id: "second" }], nextCursor: null };
+    if (path === "/contacts?limit=500") return { contacts: [{ id: "first" }], nextCursor: "cursor-one" };
+    if (path === "/contacts?limit=500&cursor=cursor-one") return { contacts: [{ id: "second" }], nextCursor: null };
     throw new Error("Unexpected contacts path");
   });
 
   const contacts = await listAll();
   assert.deepEqual(JSON.parse(JSON.stringify(contacts)), [{ id: "first" }, { id: "second" }]);
-  assert.deepEqual(paths, ["/contacts", "/contacts?cursor=cursor-one"]);
+  assert.deepEqual(paths, ["/contacts?limit=500", "/contacts?limit=500&cursor=cursor-one"]);
 });
 
 test("owner contact consumers reject invalid and repeating cursors", async () => {

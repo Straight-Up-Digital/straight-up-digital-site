@@ -40,10 +40,10 @@
     try {
       let cursor = null, guard = 0;
       do {
-        const page = await window.api(cursor ? `/contacts?cursor=${encodeURIComponent(cursor)}` : '/contacts');
+        const page = await window.api(cursor ? `/contacts?limit=500&cursor=${encodeURIComponent(cursor)}` : '/contacts?limit=100');
         state.contacts.push(...(page.contacts || []));
         cursor = page.nextCursor || null;
-        if (guard++ === 0 && state.view === null) renderList();
+        if (guard++ === 0 && state.view === null) { renderList(); }
         else if (state.view === null && guard % 3 === 0) updateProgress();
       } while (cursor && guard < 400);
       state.loaded = true;
@@ -113,6 +113,9 @@
     const stageButtons = STAGES.map(([k, l]) => `<button type="button" class="stage-btn${f.stage === k ? ' on' : ''}" data-stage-filter="${k}"><span>${s.stages[k]}</span>${l}</button>`).join('');
     const dueHtml = s.due.slice(0, 8).map(c => `<li><div><strong>${esc(c.business_name)}</strong><span class="muted">${esc(personName(c))}${c.town ? ' · ' + esc(c.town) : ''}</span></div><div><span class="${c.next_follow_up_date < sast() ? 'error' : 'muted'}">${esc(c.next_follow_up_date)}</span> <button type="button" data-open="${esc(c.id)}">Open</button> <button type="button" class="ghost" data-fu-done="${esc(c.id)}">Done</button> <button type="button" class="ghost" data-fu-snooze="${esc(c.id)}">Snooze 2 days</button></div></li>`).join('');
     const readyHtml = s.ready.slice(0, 8).map(c => `<li><div><strong>${esc(c.business_name)}</strong><span class="muted">${esc(c.town || c.sector || '')}${c.audit_score != null ? ' · score ' + esc(c.audit_score) : ''}</span></div><div><button type="button" data-open="${esc(c.id)}" data-compose="1">Message</button></div></li>`).join('');
+    const kpis = `<div class="kpis"><div class="kpi k1"><span>Total leads</span><strong>${s.total}</strong></div><div class="kpi k2"><span>Ready to message</span><strong>${s.ready.length}</strong></div><div class="kpi k3"><span>Follow up due</span><strong>${s.due.length}</strong></div><div class="kpi k4"><span>Quoted or accepted</span><strong>${(s.stages.quoted || 0) + (s.stages.accepted || 0)}</strong></div><div class="kpi k5"><span>Live clients</span><strong>${s.stages.live || 0}</strong></div></div>`;
+    const chipDefs = [['', 'All'], ['website', 'Own website'], ['nosite', 'No website'], ['phone', 'Has phone'], ['email', 'Has email'], ['due', 'Follow-up due'], ['fresh', 'Not contacted yet']];
+    const chips = `<div class="chips">${chipDefs.map(([k, l]) => `<button type="button" class="chip-f${f.has === k ? ' on' : ''}" data-chip="${k}">${l}</button>`).join('')}</div>`;
     const bulk = state.selected.size ? `<div class="bulkbar" data-bulkbar>
         <strong>${state.selected.size} selected</strong>
         <select data-bulk-stage><option value="">Set stage...</option>${opt(STAGES, '')}</select>
@@ -135,6 +138,7 @@
         <td>${esc(c.next_follow_up_date || '')}</td></tr>`).join('');
     content.innerHTML = `
       ${state.flash ? `<div class="banner" role="status">${esc(state.flash)}</div>` : ''}
+      ${kpis}
       <section class="card"><div class="row-between"><h2>Leads</h2><div class="actions">
         ${isOwner() ? '<button type="button" data-add-toggle>Add a lead</button><button type="button" data-export class="ghost">Export CSV</button><button type="button" data-optout-open class="ghost">Opt-out list</button><button type="button" data-dups-open class="ghost">Duplicates</button><button type="button" data-insights-open class="ghost">By town and sector</button>' : ''}
         <button type="button" data-reload class="ghost">Refresh</button></div></div>
@@ -147,6 +151,7 @@
       </div>
       <div data-add-slot></div>
       <section class="card">
+        ${chips}
         <div class="filters">
           <label>Search<input type="search" data-q value="${esc(f.q)}" placeholder="Name, business, phone, email, town" autocomplete="off"></label>
           <label>Stage<select data-f="stage"><option value="">All</option>${opt(STAGES, f.stage)}</select></label>
@@ -472,6 +477,7 @@
     if (!t || !content.contains(t) || content.dataset.leadsPro !== 'on') return;
     if (t.dataset.open) { ev.preventDefault(); await openProfile(t.dataset.open, t.dataset.compose === '1'); return; }
     if (t.matches('[data-back]')) { renderList(); return; }
+    if (t.matches('[data-chip]')) { state.f.has = t.dataset.chip; state.page = 0; renderList(); return; }
     if (t.matches('[data-stage-filter]')) { state.f.stage = state.f.stage === t.dataset.stageFilter ? '' : t.dataset.stageFilter; state.page = 0; renderList(); return; }
     if (t.matches('[data-reload]')) { state.selected.clear(); loadAll(true); renderList(); return; }
     if (t.matches('[data-filter-due]')) { state.f.has = 'due'; state.f.sort = 'followup'; state.page = 0; renderList(); return; }
