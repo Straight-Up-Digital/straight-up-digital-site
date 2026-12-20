@@ -21,6 +21,7 @@ export default defineConfig({
     sitemap({
       filter: (page) =>
         !page.includes("/thank-you") &&
+        !page.includes("/demos/") &&
         !page.includes("/404"),
       changefreq: "monthly",
       priority: 0.7,
