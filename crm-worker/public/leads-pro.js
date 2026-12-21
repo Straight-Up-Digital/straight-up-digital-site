@@ -83,9 +83,10 @@
 
   function stats() {
     const today = sast();
-    const s = { total: state.contacts.length, stages: Object.fromEntries(STAGES.map(([k]) => [k, 0])), due: [], ready: [], dnc: 0, noInfo: 0 };
+    const s = { mrr: 0, mrrClients: 0, total: state.contacts.length, stages: Object.fromEntries(STAGES.map(([k]) => [k, 0])), due: [], ready: [], dnc: 0, noInfo: 0 };
     for (const c of state.contacts) {
       if (s.stages[c.pipeline_stage] !== undefined) s.stages[c.pipeline_stage]++;
+      if (c.pipeline_stage === 'live' && Number(c.monthly_fee_cents) > 0) { s.mrr += Number(c.monthly_fee_cents); s.mrrClients++; }
       if (dnc(c)) { s.dnc++; continue; }
       if (!hasContactInfo(c)) s.noInfo++;
       if (c.next_follow_up_date && c.next_follow_up_date <= today && !['lost', 'live'].includes(c.pipeline_stage)) s.due.push(c);
@@ -114,6 +115,7 @@
     const dueHtml = s.due.slice(0, 8).map(c => `<li><div><strong>${esc(c.business_name)}</strong><span class="muted">${esc(personName(c))}${c.town ? ' · ' + esc(c.town) : ''}</span></div><div><span class="${c.next_follow_up_date < sast() ? 'error' : 'muted'}">${esc(c.next_follow_up_date)}</span> <button type="button" data-open="${esc(c.id)}">Open</button> <button type="button" class="ghost" data-fu-done="${esc(c.id)}">Done</button> <button type="button" class="ghost" data-fu-snooze="${esc(c.id)}">Snooze 2 days</button></div></li>`).join('');
     const readyHtml = s.ready.slice(0, 8).map(c => `<li><div><strong>${esc(c.business_name)}</strong><span class="muted">${esc(c.town || c.sector || '')}${c.audit_score != null ? ' · score ' + esc(c.audit_score) : ''}</span></div><div><button type="button" data-open="${esc(c.id)}" data-compose="1">Message</button></div></li>`).join('');
     const kpis = `<div class="kpis"><div class="kpi k1"><span>Total leads</span><strong>${s.total}</strong></div><div class="kpi k2"><span>Ready to message</span><strong>${s.ready.length}</strong></div><div class="kpi k3"><span>Follow up due</span><strong>${s.due.length}</strong></div><div class="kpi k4"><span>Quoted or accepted</span><strong>${(s.stages.quoted || 0) + (s.stages.accepted || 0)}</strong></div><div class="kpi k5"><span>Live clients</span><strong>${s.stages.live || 0}</strong></div></div>`;
+    const mrrCard = isOwner() ? `<section class="mrr"><span>Monthly recurring income</span><strong>${esc(money(s.mrr))}</strong><em>${s.mrrClients} live client${s.mrrClients === 1 ? '' : 's'} on a monthly fee</em></section>` : '';
     const chipDefs = [['', 'All'], ['website', 'Own website'], ['nosite', 'No website'], ['phone', 'Has phone'], ['email', 'Has email'], ['due', 'Follow-up due'], ['fresh', 'Not contacted yet']];
     const chips = `<div class="chips">${chipDefs.map(([k, l]) => `<button type="button" class="chip-f${f.has === k ? ' on' : ''}" data-chip="${k}">${l}</button>`).join('')}</div>`;
     const bulk = state.selected.size ? `<div class="bulkbar" data-bulkbar>
@@ -139,6 +141,7 @@
     content.innerHTML = `
       ${state.flash ? `<div class="banner" role="status">${esc(state.flash)}</div>` : ''}
       ${kpis}
+      ${mrrCard}
       <section class="card"><div class="row-between"><h2>Leads</h2><div class="actions">
         ${isOwner() ? '<button type="button" data-add-toggle>Add a lead</button><button type="button" data-export class="ghost">Export CSV</button><button type="button" data-optout-open class="ghost">Opt-out list</button><button type="button" data-dups-open class="ghost">Duplicates</button><button type="button" data-insights-open class="ghost">By town and sector</button>' : ''}
         <button type="button" data-reload class="ghost">Refresh</button></div></div>
