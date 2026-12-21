@@ -171,3 +171,22 @@ test("monthly report hides commission from admins who are not the owner", async 
   assert.equal(r2.commissionCents, 3);
   assert.equal((await extrasApi(jsonReq("/api/admin/monthly-report?month=2026-13", "GET"), "/api/admin/monthly-report", "GET", owner, { CRM_DB: db, ...piiEnv })).status, 400);
 });
+
+test("web checks: own website position and platform presence come from organic results", async () => {
+  const { parseOrganic, ownSitePosition, platformsFound } = await import("../crm-worker/src/extras.ts");
+  const data = { organic_results: [
+    { position: 1, title: "Best plumbers Port Alfred", link: "https://www.directory.co.za/plumbers" },
+    { position: 2, title: "Kowie Plumbing | Facebook", link: "https://www.facebook.com/kowieplumbing" },
+    { position: 3, title: "Kowie Plumbing and Gas", link: "https://kowieplumbing.co.za/" },
+  ], knowledge_graph: { rating: 4.6, review_count: 31 } };
+  const results = parseOrganic(data);
+  assert.equal(results.length, 3);
+  assert.equal(ownSitePosition(results, "https://www.kowieplumbing.co.za"), 3);
+  assert.equal(ownSitePosition(results, "nothere.co.za"), null);
+  assert.equal(ownSitePosition(results, ""), null);
+  const f = platformsFound(results, "Kowie Plumbing", "kowieplumbing.co.za", data);
+  assert.deepEqual(f.platforms.sort(), ["Facebook", "Own website"]);
+  assert.equal(f.rating, 4.6);
+  assert.equal(f.reviews, 31);
+  assert.deepEqual(parseOrganic({}), []);
+});
