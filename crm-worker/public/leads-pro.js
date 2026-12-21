@@ -55,6 +55,7 @@
 
   const hasContactInfo = c => Boolean((c.phone || '').replace(/\D/g, '').length >= 7 || c.email);
   const dnc = c => c.lead_status === 'do_not_contact';
+  const locked = c => role() === 'consultant' && c.outreach_cleared === 0;
   const filtered = () => {
     const f = state.f, q = f.q.trim().toLowerCase(), qd = q.replace(/\D/g, '');
     let rows = state.contacts.filter(c => {
@@ -373,10 +374,10 @@
       const waText = optout && !/\bSTOP\b/.test(msg) ? `${msg}\n\nReply STOP and I'll remove you.` : msg;
       const wa = content.querySelector('[data-wa]'), mail = content.querySelector('[data-mail]');
       const n = waNumber(c.phone);
-      if (n && !dnc(c)) wa.href = `https://wa.me/${n}?text=${encodeURIComponent(waText)}`; else wa.removeAttribute('href');
-      if (c.email && !dnc(c)) mail.href = `mailto:${c.email}?subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(msg)}`; else mail.removeAttribute('href');
+      if (n && !dnc(c) && !locked(c)) wa.href = `https://wa.me/${n}?text=${encodeURIComponent(waText)}`; else wa.removeAttribute('href');
+      if (c.email && !dnc(c) && !locked(c)) mail.href = `mailto:${c.email}?subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(msg)}`; else mail.removeAttribute('href');
       const left = /\{[a-z_]+\}/.test(msg + subj);
-      content.querySelector('[data-draft-note]').textContent = left ? 'Fill in the highlighted placeholder (for example {finding}) before sending.' : '';
+      content.querySelector('[data-draft-note]').textContent = locked(c) ? 'Locked: run the audit and wait for the owner to approve it before you contact this lead.' : left ? 'Fill in the highlighted placeholder (for example {finding}) before sending.' : '';
       state.waText = waText;
     };
     tplSel.addEventListener('change', () => refreshDraft(true));

@@ -9,8 +9,8 @@
   const el = (tag, props = {}, ...kids) => { const n = document.createElement(tag); for (const [k, v] of Object.entries(props)) { if (k === 'class') n.className = v; else if (k === 'text') n.textContent = v; else n.setAttribute(k, v); } n.append(...kids.filter(x => x !== null && x !== undefined && x !== false)); return n; };
   const rand = c => 'R' + (Number(c) / 100).toLocaleString('en-ZA', { maximumFractionDigits: 0 });
   const mkTab = (key, label) => { const b = document.createElement('button'); b.dataset.tab = key; b.className = 'hidden'; b.textContent = label; nav.append(b); return b; };
-  const nextTab = mkTab('nextactions', 'Next actions'), toolsTab = mkTab('tools', 'Tools');
-  const sync = () => { nextTab.classList.toggle('hidden', !role()); toolsTab.classList.toggle('hidden', !isAdmin()); };
+  const nextTab = mkTab('nextactions', 'Next actions'), reviewTab = mkTab('auditreview', 'Audit review'), toolsTab = mkTab('tools', 'Tools');
+  const sync = () => { nextTab.classList.toggle('hidden', !role()); toolsTab.classList.toggle('hidden', !isAdmin()); reviewTab.classList.toggle('hidden', !isAdmin()); };
   new MutationObserver(sync).observe(identity, { childList: true, characterData: true, subtree: true }); sync();
   const section = (title, intro) => el('section', { class: 'card' }, el('h2', { text: title }), intro ? el('p', { class: 'muted', text: intro }) : null);
   const table = (heads, rows) => el('div', { class: 'tablewrap' }, el('table', {}, el('thead', {}, el('tr', {}, ...heads.map(h => el('th', { text: h })))), el('tbody', {}, ...rows.map(r => el('tr', {}, ...r.map(c => el('td', {}, c instanceof Node ? c : String(c ?? ''))))))));
@@ -202,11 +202,37 @@
     return card;
   }
 
+  async function showReviews(status = 'pending') {
+    content.dataset.leadsPro = 'off';
+    const card = section('Audit review', 'Audits that reps run wait here. Approve one and that rep can contact the lead. Reject one and the lead stays locked for them.');
+    const tabs = el('p', {}), msg = el('p', { class: 'muted', 'aria-live': 'polite' }), list = el('div', {});
+    for (const [k, l] of [['pending', 'Waiting'], ['approved', 'Approved'], ['rejected', 'Rejected']]) { const b = el('button', { type: 'button', class: k === status ? '' : 'ghost', text: l }); b.addEventListener('click', () => showReviews(k)); tabs.append(b, ' '); }
+    card.append(tabs, msg, list); content.replaceChildren(card);
+    try {
+      const r = await window.api('/admin/audit-reviews?status=' + status);
+      if (!r.reviews.length) { msg.textContent = status === 'pending' ? 'Nothing waiting. All caught up.' : 'None yet.'; return; }
+      for (const a of r.reviews) {
+        const note = el('input', { type: 'text', placeholder: 'Note to the rep (optional)', maxlength: '500', 'aria-label': 'Note' });
+        const yes = el('button', { type: 'button', text: 'Approve' }), no = el('button', { type: 'button', class: 'ghost', text: 'Reject' });
+        const decide = d => async () => { yes.disabled = no.disabled = true; try { await window.api('/admin/audit-reviews/' + encodeURIComponent(a.auditId), { method: 'POST', body: JSON.stringify({ decision: d, note: note.value }) }); if (window.crmListAllContacts) window.crmListAllContacts = window.crmListAllContacts; showReviews(status); } catch (e) { msg.textContent = e instanceof Error ? e.message : 'Could not save.'; yes.disabled = no.disabled = false; } };
+        yes.addEventListener('click', decide('approved')); no.addEventListener('click', decide('rejected'));
+        const open = el('button', { type: 'button', class: 'ghost', 'data-goto-lead': a.contactId, text: 'Open lead' });
+        open.addEventListener('click', () => { sessionStorage.setItem('sud-open-lead', a.contactId); document.querySelector('[data-tab="leads"]')?.click(); });
+        list.append(el('div', { class: 'card' },
+          el('div', { class: 'row-between' }, el('div', {}, el('strong', { text: a.businessName || 'Lead' }), el('span', { class: 'muted', text: ` ${a.town || ''} · run by ${a.repName} · ${a.auditDate}` })), el('strong', { text: `Score ${a.score ?? '?'}/100` })),
+          a.findings.length ? el('p', { text: 'Main problems: ' + a.findings.join(', ') }) : null,
+          a.pitch ? el('p', { class: 'muted', text: `Suggested wording: "${a.pitch}"` }) : null,
+          status === 'pending' ? el('p', {}, note, ' ', yes, ' ', no, ' ', open) : el('p', { class: 'muted', text: a.status === 'approved' ? 'Approved' : 'Rejected' + (a.note ? ': ' + a.note : '') })));
+      }
+    } catch (e) { msg.textContent = e instanceof Error ? e.message : 'Could not load.'; }
+  }
+
   function showTools() {
     content.dataset.leadsPro = 'off';
     content.replaceChildren(speedCard(), queueCard(), mapsCard(), webCard(), importCard(), reportCard());
   }
 
   nextTab.addEventListener('click', showNext);
+  reviewTab.addEventListener('click', () => { if (isAdmin()) showReviews(); });
   toolsTab.addEventListener('click', () => { if (isAdmin()) showTools(); });
 })();

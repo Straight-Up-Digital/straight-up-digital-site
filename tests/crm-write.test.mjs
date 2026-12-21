@@ -40,7 +40,7 @@ class WriteD1 {
         }
         if (sql.includes("FROM crm_contacts WHERE tenant_id=? AND id=?")) {
           const contact = db.contacts.find(x => x.tenant === values[0] && x.id === values[1] && (!sql.includes("assigned_user_id=?") || x.assigned === values[2]));
-          return contact ? { id: contact.id, assigned_user_id: contact.assigned || "", source: contact.source || "crm_manual" } : null;
+          return contact ? { id: contact.id, assigned_user_id: contact.assigned || "", source: contact.source || "crm_manual", lead_status: "new", outreach_cleared: contact.outreachCleared ?? 1 } : null;
         }
         if (sql.includes("FROM crm_pii_lookup_hashes")) return db.lookupRows.find(row => row.kind === values[1] && row.keyId === values[2] && row.digest === values[3]) || null;
         if (sql.includes("FROM crm_users") && sql.includes("role='consultant'")) return { id: values[1] };
@@ -242,6 +242,16 @@ test("consultant can log an activity only against an assigned contact", async ()
   assert.equal(historyBody.activities[0].summary, "Discussed website brief");
   assert.equal(historyBody.activities[0].outcome, "Send a proposal");
   assert.equal(Object.hasOwn(historyBody.activities[0], "ciphertext"), false);
+});
+
+test("consultant cannot log outreach on a lead the owner has not cleared", async () => {
+  const { db, sessionToken, csrfToken } = await seed();
+  db.contacts.find(x => x.id === "rep-contact").outreachCleared = 0;
+  const response = await worker.fetch(writeRequest("/api/contacts/rep-contact/activities", {
+    sessionToken, csrfToken, body: { eventType: "message", channel: "whatsapp", direction: "outbound", summary: "Sent intro", outcome: "" },
+  }), env(db));
+  assert.equal(response.status, 403);
+  assert.equal(db.activities.length, 0);
 });
 
 test("contact listing decrypts only assigned vault rows and fails closed on missing ciphertext", async () => {

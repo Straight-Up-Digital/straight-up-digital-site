@@ -350,7 +350,7 @@ async function listContacts(session: Session, env: Env, cursorToken: string | nu
   const pageSize = Math.min(CONTACT_PAGE_SIZE_MAX, Math.max(1, requested));
   const cursor = cursorToken ? decodeContactCursor(cursorToken) : null;
   if (cursorToken && !cursor) return err(400, "Invalid contact page cursor");
-  const base = `SELECT c.id,c.lead_status,c.pipeline_stage,c.source,c.assigned_user_id,c.lead_source_tier,c.audit_score,c.audit_date,c.next_follow_up_date,c.quote_amount_cents,c.monthly_fee_cents,c.hosting_enabled,c.created_at,c.updated_at,v.ciphertext
+  const base = `SELECT c.id,c.lead_status,c.pipeline_stage,c.source,c.assigned_user_id,c.lead_source_tier,c.audit_score,c.audit_date,c.outreach_cleared,c.next_follow_up_date,c.quote_amount_cents,c.monthly_fee_cents,c.hosting_enabled,c.created_at,c.updated_at,v.ciphertext
     FROM crm_contacts c LEFT JOIN crm_pii_vault v ON v.tenant_id=c.tenant_id AND v.entity_type='contact' AND v.entity_id=c.id WHERE c.tenant_id=?`;
   const assigned = session.user.role === "consultant" ? " AND c.assigned_user_id=?" : "";
   const cursorFilter = cursor ? " AND (c.created_at < ? OR (c.created_at = ? AND c.id < ?))" : "";
@@ -687,8 +687,9 @@ async function createActivity(request: Request, session: Session, env: Env, cont
   if (typeof summary !== "string" || !summary.trim() || summary.length > 2000 || typeof outcome !== "string" || outcome.length > 1000) return err(400, "Add a short summary and an outcome of at most 1,000 characters");
   if (!await contactIsVisible(session, db, contactId)) return err(404, "Contact not found");
   if (direction === "outbound" && ["call", "message", "email"].includes(eventType)) {
-    const status = await db.prepare("SELECT lead_status FROM crm_contacts WHERE tenant_id=? AND id=?").bind(TENANT, contactId).first<{ lead_status: string }>();
+    const status = await db.prepare("SELECT lead_status,outreach_cleared FROM crm_contacts WHERE tenant_id=? AND id=?").bind(TENANT, contactId).first<{ lead_status: string; outreach_cleared: number }>();
     if (status?.lead_status === "do_not_contact") return err(409, "This contact is marked do not contact. Outreach was not logged.");
+    if (session.user.role === "consultant" && status?.outreach_cleared !== 1) return err(403, "The owner needs to approve this lead's audit before you contact them. Run the audit and wait for approval.");
   }
   const id = crypto.randomUUID(), now = new Date().toISOString();
   const context = vaultContext(TENANT, "activity", id);

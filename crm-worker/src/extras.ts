@@ -293,12 +293,11 @@ export async function extrasApi(request: Request, path: string, method: string, 
     return ok({ checks, usedToday: await creditsUsedToday(db), cap: dailyCap(env), configured: Boolean(env.SERPAPI_KEY) });
   }
   if (path === "/api/admin/maps-check" && method === "POST") {
-    if (!isAdmin(session)) return fail(403, "Owner or admin access required");
     const body = await readJson(request);
     const id = body?.contactId, kind = body?.kind;
     if (typeof id !== "string" || !new RegExp(`^${ID}$`, "u").test(id) || (kind !== "listed" && kind !== "rank")) return fail(400, "Choose a lead and a check type");
     if (!env.SERPAPI_KEY) return fail(503, "Maps checks are not switched on yet. The SerpApi key has not been added to the CRM.");
-    const row = await db.prepare("SELECT v.ciphertext FROM crm_contacts c LEFT JOIN crm_pii_vault v ON v.tenant_id=c.tenant_id AND v.entity_type='contact' AND v.entity_id=c.id WHERE c.tenant_id=? AND c.id=?").bind(TENANT, id).first<{ ciphertext: string | null }>();
+    const row = await db.prepare("SELECT v.ciphertext FROM crm_contacts c LEFT JOIN crm_pii_vault v ON v.tenant_id=c.tenant_id AND v.entity_type='contact' AND v.entity_id=c.id WHERE c.tenant_id=? AND c.id=?"+(session.user.role === "consultant" ? " AND c.assigned_user_id=?" : "")).bind(TENANT, id, ...(session.user.role === "consultant" ? [session.user.id] : [])).first<{ ciphertext: string | null }>();
     const pii = row ? await readPii(env, id, row.ciphertext) : null;
     if (!pii || !pii.businessName) return fail(404, "Contact not found");
     const town = String(pii.town || "").trim();
@@ -336,12 +335,11 @@ export async function extrasApi(request: Request, path: string, method: string, 
     return ok({ checks, usedToday: await creditsUsedToday(db), cap: dailyCap(env), configured: Boolean(env.SERPAPI_KEY) });
   }
   if (path === "/api/admin/web-check" && method === "POST") {
-    if (!isAdmin(session)) return fail(403, "Owner or admin access required");
     const body = await readJson(request);
     const id = body?.contactId, kind = body?.kind;
     if (typeof id !== "string" || !new RegExp(`^${ID}$`, "u").test(id) || (kind !== "web_rank" && kind !== "platforms")) return fail(400, "Choose a lead and a check type");
     if (!env.SERPAPI_KEY) return fail(503, "Web checks are not switched on yet. The SerpApi key has not been added to the CRM.");
-    const row = await db.prepare("SELECT v.ciphertext FROM crm_contacts c LEFT JOIN crm_pii_vault v ON v.tenant_id=c.tenant_id AND v.entity_type='contact' AND v.entity_id=c.id WHERE c.tenant_id=? AND c.id=?").bind(TENANT, id).first<{ ciphertext: string | null }>();
+    const row = await db.prepare("SELECT v.ciphertext FROM crm_contacts c LEFT JOIN crm_pii_vault v ON v.tenant_id=c.tenant_id AND v.entity_type='contact' AND v.entity_id=c.id WHERE c.tenant_id=? AND c.id=?"+(session.user.role === "consultant" ? " AND c.assigned_user_id=?" : "")).bind(TENANT, id, ...(session.user.role === "consultant" ? [session.user.id] : [])).first<{ ciphertext: string | null }>();
     const pii = row ? await readPii(env, id, row.ciphertext) : null;
     if (!pii || !pii.businessName) return fail(404, "Contact not found");
     const town = String(pii.town || "").trim(), category = String(pii.sector || (pii.extra?.categories as string) || "").trim();
@@ -375,6 +373,62 @@ export async function extrasApi(request: Request, path: string, method: string, 
     }
     await save(out.status, out.position, out.platforms.join(", "), out.rating, out.reviews);
     return ok({ ok: true, ...out, resultsSeen: results.length, usedToday: await creditsUsedToday(db), cap });
+  }
+
+
+  // ---------- Online presence summary for one lead (all saved checks) ----------
+  const presenceMatch = path.match(new RegExp(`^/api/contacts/(${ID})/online-presence$`, "u"));
+  if (presenceMatch && method === "GET") {
+    const own = await db.prepare(`SELECT 1 ok FROM crm_contacts c WHERE c.tenant_id=? AND c.id=?${consultant ? " AND c.assigned_user_id=?" : ""}`).bind(TENANT, presenceMatch[1], ...(consultant ? [session.user.id] : [])).first();
+    if (!own) return fail(404, "Contact not found");
+    const maps = await db.prepare("SELECT kind,status,position,rating,reviews,checked_at FROM crm_maps_checks WHERE tenant_id=? AND contact_id=?").bind(TENANT, presenceMatch[1]).all<Record<string, unknown>>();
+    const web = await db.prepare("SELECT kind,status,position,platforms,rating,reviews,checked_at FROM crm_web_checks WHERE tenant_id=? AND contact_id=?").bind(TENANT, presenceMatch[1]).all<Record<string, unknown>>();
+    return ok({ checks: [...(maps.results || []).map((r) => ({ source: "maps", ...r })), ...(web.results || []).map((r) => ({ source: "web", ...r }))] });
+  }
+
+  // ---------- Audit review: rep audits wait for owner approval ----------
+  if (path === "/api/admin/audit-reviews" && method === "GET") {
+    if (!isAdmin(session)) return fail(403, "Owner or admin access required");
+    const status = new URL(request.url).searchParams.get("status");
+    const want = status === "approved" || status === "rejected" ? status : "pending";
+    const rows = await db.prepare(`SELECT a.id audit_id,a.contact_id,a.audit_date,a.score,a.coverage,a.summary_json,a.created_at,a.review_status,a.review_note,a.reviewed_at,u.full_name rep_name,c.outreach_cleared,v.ciphertext
+      FROM crm_audits a JOIN crm_contacts c ON c.tenant_id=a.tenant_id AND c.id=a.contact_id
+      LEFT JOIN crm_users u ON u.tenant_id=a.tenant_id AND u.id=a.run_by_user_id
+      LEFT JOIN crm_pii_vault v ON v.tenant_id=c.tenant_id AND v.entity_type='contact' AND v.entity_id=c.id
+      WHERE a.tenant_id=? AND a.review_status=? ORDER BY a.created_at DESC LIMIT 100`).bind(TENANT, want).all<Record<string, unknown>>();
+    const reviews = [];
+    for (const r of rows.results || []) {
+      const pii = await readPii(env, String(r.contact_id), r.ciphertext);
+      let findings: string[] = [], pitch = "";
+      try { const sm = JSON.parse(String(r.summary_json || "{}")); pitch = typeof sm.pitch === "string" ? sm.pitch : ""; findings = (Array.isArray(sm.checks) ? sm.checks : []).filter((c: { status?: string }) => c.status === "fail").slice(0, 4).map((c: { label?: string }) => String(c.label || "")); } catch { /* ignore */ }
+      reviews.push({ auditId: r.audit_id, contactId: r.contact_id, businessName: pii?.businessName || "", town: pii?.town || "", website: pii?.websiteUrl || "", repName: r.rep_name || "Owner", auditDate: r.audit_date, score: r.score, coverage: r.coverage, findings, pitch, status: r.review_status, note: r.review_note, reviewedAt: r.reviewed_at, cleared: r.outreach_cleared === 1 });
+    }
+    return ok({ reviews });
+  }
+  const reviewMatch = path.match(new RegExp(`^/api/admin/audit-reviews/(${ID})$`, "u"));
+  if (reviewMatch && method === "POST") {
+    if (!isAdmin(session)) return fail(403, "Owner or admin access required");
+    const body = await readJson(request);
+    const decision = body?.decision, note = typeof body?.note === "string" ? body.note.trim().slice(0, 500) : "";
+    if (decision !== "approved" && decision !== "rejected") return fail(400, "Choose approve or reject");
+    const a = await db.prepare("SELECT contact_id FROM crm_audits WHERE tenant_id=? AND id=?").bind(TENANT, reviewMatch[1]).first<{ contact_id: string }>();
+    if (!a) return fail(404, "Audit not found");
+    const now = new Date().toISOString();
+    await db.batch([
+      db.prepare("UPDATE crm_audits SET review_status=?,reviewed_by_user_id=?,reviewed_at=?,review_note=? WHERE tenant_id=? AND id=?").bind(decision, session.user.id, now, note, TENANT, reviewMatch[1]),
+      db.prepare("UPDATE crm_contacts SET outreach_cleared=?,updated_at=? WHERE tenant_id=? AND id=?").bind(decision === "approved" ? 1 : 0, now, TENANT, a.contact_id),
+      db.prepare("INSERT INTO crm_audit_events (tenant_id,id,actor_user_id,action,entity_type,entity_id,created_at,metadata_json) VALUES(?,?,?,?,?,?,?,?)").bind(TENANT, crypto.randomUUID(), session.user.id, `audit.${decision}`, "contact", a.contact_id, now, JSON.stringify({ audit_id: reviewMatch[1] })),
+    ]);
+    return ok({ ok: true, decision });
+  }
+  const clearMatch = path.match(new RegExp(`^/api/admin/contacts/(${ID})/clearance$`, "u"));
+  if (clearMatch && method === "POST") {
+    if (!isAdmin(session)) return fail(403, "Owner or admin access required");
+    const body = await readJson(request);
+    if (typeof body?.cleared !== "boolean") return fail(400, "Send cleared true or false");
+    const res = await db.prepare("UPDATE crm_contacts SET outreach_cleared=?,updated_at=? WHERE tenant_id=? AND id=?").bind(body.cleared ? 1 : 0, new Date().toISOString(), TENANT, clearMatch[1]).run();
+    if (!res.meta?.changes) return fail(404, "Contact not found");
+    return ok({ ok: true, cleared: body.cleared });
   }
 
   // ---------- Client report link ----------
