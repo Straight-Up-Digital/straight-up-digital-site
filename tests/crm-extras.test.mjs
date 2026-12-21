@@ -105,10 +105,10 @@ test("maps check records a not-listed result and uses one credit", async () => {
   assert.equal(saved[0][3], "not_listed");
   assert.ok(db.log.some((l) => l.sql.includes("INSERT INTO crm_sweep_jobs")), "credit use is recorded");
 });
-test("maps check needs the SerpApi key and is closed to reps", async () => {
+test("maps check needs the SerpApi key and reps can only check their own leads", async () => {
   const env = { CRM_DB: fakeDb(() => null), ...piiEnv };
   assert.equal((await extrasApi(jsonReq("/api/admin/maps-check", "POST", { contactId: "c1", kind: "rank" }), "/api/admin/maps-check", "POST", owner, env)).status, 503);
-  assert.equal((await extrasApi(jsonReq("/api/admin/maps-check", "POST", { contactId: "c1", kind: "rank" }), "/api/admin/maps-check", "POST", rep, { ...env, SERPAPI_KEY: "k" })).status, 403);
+  assert.equal((await extrasApi(jsonReq("/api/admin/maps-check", "POST", { contactId: "c1", kind: "rank" }), "/api/admin/maps-check", "POST", rep, { ...env, SERPAPI_KEY: "k" })).status, 404);
 });
 
 test("a client report link is created, hashed in the database, and shows no business name", async () => {
@@ -189,4 +189,18 @@ test("web checks: own website position and platform presence come from organic r
   assert.equal(f.rating, 4.6);
   assert.equal(f.reviews, 31);
   assert.deepEqual(parseOrganic({}), []);
+});
+
+test("audit review: only owner or admin can read or decide, and approving clears the lead", async () => {
+  const db = fakeDb((sql) => (sql.includes("SELECT contact_id FROM crm_audits") ? { contact_id: "c1" } : null));
+  const env = { CRM_DB: db, ...piiEnv };
+  const denied = await extrasApi(jsonReq("/api/admin/audit-reviews/a1", "POST", { decision: "approved" }), "/api/admin/audit-reviews/a1", "POST", rep, env);
+  assert.equal(denied.status, 403);
+  const bad = await extrasApi(jsonReq("/api/admin/audit-reviews/a1", "POST", { decision: "maybe" }), "/api/admin/audit-reviews/a1", "POST", owner, env);
+  assert.equal(bad.status, 400);
+  const good = await extrasApi(jsonReq("/api/admin/audit-reviews/a1", "POST", { decision: "approved", note: "fine" }), "/api/admin/audit-reviews/a1", "POST", owner, env);
+  assert.equal(good.status, 200);
+  assert.ok(db.log.some((l) => l.sql.includes("UPDATE crm_contacts SET outreach_cleared") && l.a[0] === 1 && l.a[3] === "c1"));
+  const list = await extrasApi(jsonReq("/api/admin/audit-reviews", "GET"), "/api/admin/audit-reviews", "GET", rep, env);
+  assert.equal(list.status, 403);
 });

@@ -68,14 +68,27 @@
     setTimeout(() => { try { w.print(); } catch { /* ignore */ } }, 300);
   }
 
+  const PRESENCE = { listed: 'On Google Maps', rank: 'Google Maps rank', web_rank: 'Own website rank on Google', platforms: 'Found on' };
+  const presenceText = c => c.kind === 'listed' ? (c.status === 'listed' ? 'Yes' : 'Not found') : c.kind === 'rank' ? (c.status === 'ranked' ? `Position ${c.position}` : 'Not in the top results')
+    : c.kind === 'web_rank' ? (c.status === 'ranked' ? `Position ${c.position}` : c.status === 'no_website' ? 'No website' : 'Not in the first 20') : (c.status === 'found' ? c.platforms : 'No major platform found');
+  async function drawPresence(box, id) {
+    try {
+      const r = await window.api(`/contacts/${encodeURIComponent(id)}/online-presence`);
+      if (!r.checks.length) { box.replaceChildren(); return; }
+      const rows = r.checks.map(c => el('tr', {}, el('td', { text: PRESENCE[c.kind] || c.kind }), el('td', { text: presenceText(c) }), el('td', { text: c.rating ? `${c.rating} stars, ${c.reviews || 0} reviews` : '' }), el('td', { class: 'muted', text: String(c.checked_at || '').slice(0, 10) })));
+      box.replaceChildren(el('h4', { text: 'Online presence' }), el('div', { class: 'tablewrap' }, el('table', {}, el('tbody', {}, ...rows))));
+    } catch { /* ignore */ }
+  }
+
   async function mount(composer) {
     if (composer.previousElementSibling && composer.previousElementSibling.dataset.auditCard) return;
     const id = composer.dataset.contactId;
     if (!id) return;
     const body = el('div', {}, el('p', { class: 'muted', text: 'Loading...' }));
+    const presence = el('div', {});
     const status = el('p', { class: 'muted', 'aria-live': 'polite' });
-    const run = el('button', { type: 'button', text: 'Run website audit' });
-    const card = el('section', { class: 'card', 'data-audit-card': '1' }, el('div', { class: 'row-between' }, el('h3', { text: 'Website audit' }), run), status, body);
+    const run = el('button', { type: 'button', text: 'Run audit and checks' });
+    const card = el('section', { class: 'card', 'data-audit-card': '1' }, el('div', { class: 'row-between' }, el('h3', { text: 'Audit and online presence' }), run), status, body, presence);
     composer.before(card);
     const useIt = text => { const f = composer.querySelector('[data-finding]'); if (f) { f.value = text; f.dispatchEvent(new Event('input', { bubbles: true })); status.textContent = 'Added to the message below.'; } };
     const show = audit => renderAudit(body, { ...audit, contactId: id }, useIt);
@@ -83,12 +96,24 @@
       const r = await window.api(`/contacts/${encodeURIComponent(id)}/audits`);
       if (r.audits && r.audits.length) show(r.audits[0]); else body.replaceChildren(el('p', { class: 'muted', text: 'No audit yet. Run one to see what to fix and a ready-made line for your message.' }));
     } catch { body.replaceChildren(el('p', { class: 'muted', text: 'Could not load audit history.' })); }
+    drawPresence(presence, id);
+    const runChecks = async () => {
+      const steps = [['/admin/maps-check', { kind: 'listed' }, 'Google Maps listing'], ['/admin/maps-check', { kind: 'rank' }, 'Maps rank'], ['/admin/web-check', { kind: 'web_rank' }, 'website rank'], ['/admin/web-check', { kind: 'platforms' }, 'social and review sites']];
+      const notes = [];
+      for (const [path, extra, label] of steps) {
+        status.textContent = `Checking ${label}...`;
+        try { await window.api(path, { method: 'POST', body: JSON.stringify({ contactId: id, ...extra }) }); }
+        catch (e) { const m = e instanceof Error ? e.message : ''; if (/not switched on|limit/i.test(m)) { notes.push(m); break; } if (m) notes.push(`${label}: ${m}`); }
+      }
+      await drawPresence(presence, id);
+      return notes;
+    };
     run.addEventListener('click', async () => {
       run.disabled = true; status.textContent = 'Checking the website. This takes a few seconds...';
       try {
         const r = await window.api(`/contacts/${encodeURIComponent(id)}/audit`, { method: 'POST', body: '{}' });
-        if (r.ok && r.audit) { show(r.audit); status.textContent = 'Audit saved.'; }
-        else { status.textContent = r.message || (r.noWebsite ? 'This lead has no website saved.' : 'Could not audit.'); if (r.pitch) { body.replaceChildren(el('p', { class: 'muted', text: `Suggested wording: "${r.pitch}"` }), el('button', { type: 'button', class: 'ghost', text: 'Use in message' })); body.querySelector('button').addEventListener('click', () => useIt(r.pitch)); } }
+        if (r.ok && r.audit) { show(r.audit); const notes = await runChecks(); status.textContent = (r.awaitingApproval ? 'Audit saved. Waiting for the owner to approve it before you contact this lead.' : 'Audit and checks saved.') + (notes.length ? ' ' + notes.join(' ') : ''); }
+        else { status.textContent = r.message || (r.noWebsite ? 'This lead has no website saved.' : 'Could not audit.'); if (r.noWebsite) { const notes = await runChecks(); status.textContent = 'No website saved, so the website audit was skipped. Online checks done.' + (notes.length ? ' ' + notes.join(' ') : ''); } if (r.pitch) { body.replaceChildren(el('p', { class: 'muted', text: `Suggested wording: "${r.pitch}"` }), el('button', { type: 'button', class: 'ghost', text: 'Use in message' })); body.querySelector('button').addEventListener('click', () => useIt(r.pitch)); } }
       } catch (e) { status.textContent = e instanceof Error ? e.message : 'Could not audit.'; }
       run.disabled = false;
     });

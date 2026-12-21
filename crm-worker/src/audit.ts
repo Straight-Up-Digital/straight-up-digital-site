@@ -261,12 +261,12 @@ export async function auditApi(request: Request, path: string, method: string, s
   const summary = JSON.stringify({ version: 1, host: url.hostname, checks: result.checks.map(({ key, label, status, weight, detail, fix, why }) => ({ key, label, status, weight, detail, fix, why })), pitch: result.pitch, loadMs: result.loadMs, bytes: result.bytes, builder: result.builder });
   const guard = "EXISTS (SELECT 1 FROM crm_contacts WHERE tenant_id=? AND id=?)";
   const results = await db.batch([
-    db.prepare(`INSERT INTO crm_audits (tenant_id,id,contact_id,audit_date,score,coverage,confidence,summary_json,report_url,created_at)
-      SELECT ?,?,?,?,?,?,?,?,'',? WHERE ${guard}`).bind(TENANT, id, contactId, today, result.score, result.coverage, result.confidence, summary, now, TENANT, contactId),
-    db.prepare("UPDATE crm_contacts SET audit_score=?,audit_date=?,updated_at=? WHERE tenant_id=? AND id=?").bind(result.score, today, now, TENANT, contactId),
+    db.prepare(`INSERT INTO crm_audits (tenant_id,id,contact_id,audit_date,score,coverage,confidence,summary_json,report_url,created_at,review_status,run_by_user_id)
+      SELECT ?,?,?,?,?,?,?,?,'',?,?,? WHERE ${guard}`).bind(TENANT, id, contactId, today, result.score, result.coverage, result.confidence, summary, now, session.user.role === "consultant" ? "pending" : "approved", session.user.id, TENANT, contactId),
+    db.prepare(`UPDATE crm_contacts SET audit_score=?,audit_date=?,updated_at=?${session.user.role === "consultant" ? "" : ",outreach_cleared=1"} WHERE tenant_id=? AND id=?`).bind(result.score, today, now, TENANT, contactId),
     db.prepare(`INSERT INTO crm_audit_events (tenant_id,id,actor_user_id,action,entity_type,entity_id,created_at,metadata_json)
       SELECT ?,?,?,'audit.created','contact',?,?,? WHERE ${guard}`).bind(TENANT, crypto.randomUUID(), session.user.id, contactId, now, JSON.stringify({ score: result.score, confidence: result.confidence }), TENANT, contactId),
   ]);
   if (results.some((r) => r?.meta?.changes !== 1)) return fail(500, "The audit could not be saved");
-  return ok({ ok: true, audit: { id, auditDate: today, score: result.score, coverage: result.coverage, confidence: result.confidence, summary: JSON.parse(summary) } }, 201);
+  return ok({ ok: true, awaitingApproval: session.user.role === "consultant", audit: { id, auditDate: today, score: result.score, coverage: result.coverage, confidence: result.confidence, summary: JSON.parse(summary) } }, 201);
 }
