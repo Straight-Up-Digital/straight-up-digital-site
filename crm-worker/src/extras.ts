@@ -44,6 +44,49 @@ export function parseMapsResponse(data: unknown): Candidate[] {
   return list;
 }
 
+
+const hostOf = (url: string) => { try { return new URL(url.includes("//") ? url : `https://${url}`).hostname.toLowerCase().replace(/^www\./u, ""); } catch { return ""; } };
+const PLATFORMS: Array<[string, RegExp]> = [
+  ["Facebook", /(^|\.)facebook\.com$/u], ["Instagram", /(^|\.)instagram\.com$/u], ["LinkedIn", /(^|\.)linkedin\.com$/u],
+  ["Booking.com", /(^|\.)booking\.com$/u], ["Tripadvisor", /(^|\.)tripadvisor\./u], ["Airbnb", /(^|\.)airbnb\./u],
+  ["Yellow Pages", /(^|\.)yellosa\.co\.za$|(^|\.)yellowpages\.co\.za$/u], ["Hello Peter", /(^|\.)hellopeter\.com$/u],
+];
+export type Organic = { position: number; title: string; link: string };
+export function parseOrganic(data: unknown): Organic[] {
+  const list = (data as { organic_results?: unknown })?.organic_results;
+  if (!Array.isArray(list)) return [];
+  const out: Organic[] = [];
+  for (const raw of list.slice(0, 30)) {
+    const r = raw as Record<string, unknown>;
+    if (typeof r.link !== "string") continue;
+    out.push({ position: typeof r.position === "number" ? r.position : out.length + 1, title: typeof r.title === "string" ? r.title.slice(0, 200) : "", link: r.link.slice(0, 500) });
+  }
+  return out;
+}
+/** Position of the business's own website among organic results, or null. */
+export function ownSitePosition(results: Organic[], websiteUrl: string): number | null {
+  const own = hostOf(websiteUrl);
+  if (!own) return null;
+  const hit = results.find((r) => { const h = hostOf(r.link); return h === own || h.endsWith(`.${own}`); });
+  return hit ? hit.position : null;
+}
+/** Which known platforms carry a result that mentions the business name, plus any rating shown in the knowledge panel. */
+export function platformsFound(results: Organic[], businessName: string, websiteUrl: string, data?: unknown): { platforms: string[]; rating: number | null; reviews: number | null } {
+  const want = normName(businessName), found = new Set<string>();
+  if (want.length >= 3) {
+    for (const r of results) {
+      const t = normName(r.title) + normName(r.link);
+      if (!t.includes(want)) continue;
+      const h = hostOf(r.link);
+      const p = PLATFORMS.find(([, re]) => re.test(h));
+      if (p) found.add(p[0]); else if (websiteUrl && hostOf(websiteUrl) === h) found.add("Own website");
+    }
+  }
+  const kg = (data as { knowledge_graph?: Record<string, unknown> })?.knowledge_graph;
+  const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+  return { platforms: [...found], rating: num(kg?.rating), reviews: num(kg?.review_count ?? kg?.reviews) };
+}
+
 async function creditsUsedToday(db: D1Database): Promise<number> {
   const today = new Date().toISOString().slice(0, 10);
   return (await db.prepare("SELECT COUNT(*) n FROM crm_sweep_jobs WHERE tenant_id=? AND created_at>=? AND payload_json NOT LIKE '%\"cached\":true%'").bind(TENANT, `${today}T00:00:00.000Z`).first<{ n: number }>())?.n || 0;
@@ -280,6 +323,58 @@ export async function extrasApi(request: Request, path: string, method: string, 
       ON CONFLICT(tenant_id,contact_id,kind) DO UPDATE SET status=excluded.status,position=excluded.position,rating=excluded.rating,reviews=excluded.reviews,checked_at=excluded.checked_at`)
       .bind(TENANT, id, kind, status, position, hit?.rating ?? null, hit?.reviews ?? null, now).run();
     return ok({ ok: true, status, position, rating: hit?.rating ?? null, reviews: hit?.reviews ?? null, resultsSeen: candidates.length, usedToday: await creditsUsedToday(db), cap });
+  }
+
+
+  // ---------- Web search checks (own-site rank, platform presence) ----------
+  if (path === "/api/admin/web-checks" && method === "GET") {
+    if (!isAdmin(session)) return fail(403, "Owner or admin access required");
+    const rows = await db.prepare(`SELECT m.contact_id,m.kind,m.status,m.position,m.platforms,m.rating,m.reviews,m.checked_at,v.ciphertext FROM crm_web_checks m
+      LEFT JOIN crm_pii_vault v ON v.tenant_id=m.tenant_id AND v.entity_type='contact' AND v.entity_id=m.contact_id WHERE m.tenant_id=? ORDER BY m.checked_at DESC LIMIT 200`).bind(TENANT).all<Record<string, unknown>>();
+    const checks = [];
+    for (const r of rows.results || []) { const pii = await readPii(env, String(r.contact_id), r.ciphertext); checks.push({ contactId: r.contact_id, businessName: pii?.businessName || "", town: pii?.town || "", kind: r.kind, status: r.status, position: r.position, platforms: r.platforms, rating: r.rating, reviews: r.reviews, checkedAt: r.checked_at }); }
+    return ok({ checks, usedToday: await creditsUsedToday(db), cap: dailyCap(env), configured: Boolean(env.SERPAPI_KEY) });
+  }
+  if (path === "/api/admin/web-check" && method === "POST") {
+    if (!isAdmin(session)) return fail(403, "Owner or admin access required");
+    const body = await readJson(request);
+    const id = body?.contactId, kind = body?.kind;
+    if (typeof id !== "string" || !new RegExp(`^${ID}$`, "u").test(id) || (kind !== "web_rank" && kind !== "platforms")) return fail(400, "Choose a lead and a check type");
+    if (!env.SERPAPI_KEY) return fail(503, "Web checks are not switched on yet. The SerpApi key has not been added to the CRM.");
+    const row = await db.prepare("SELECT v.ciphertext FROM crm_contacts c LEFT JOIN crm_pii_vault v ON v.tenant_id=c.tenant_id AND v.entity_type='contact' AND v.entity_id=c.id WHERE c.tenant_id=? AND c.id=?").bind(TENANT, id).first<{ ciphertext: string | null }>();
+    const pii = row ? await readPii(env, id, row.ciphertext) : null;
+    if (!pii || !pii.businessName) return fail(404, "Contact not found");
+    const town = String(pii.town || "").trim(), category = String(pii.sector || (pii.extra?.categories as string) || "").trim();
+    const website = String(pii.websiteUrl || "").trim();
+    if (!town || (kind === "web_rank" && !category)) return fail(422, kind === "web_rank" ? "This lead needs a town and a business type (sector) first." : "This lead needs a town first.");
+    const now = new Date().toISOString();
+    const save = (status: string, position: number | null, platforms: string, rating: number | null, reviews: number | null) => db.prepare(`INSERT INTO crm_web_checks (tenant_id,contact_id,kind,status,position,platforms,rating,reviews,checked_at) VALUES(?,?,?,?,?,?,?,?,?)
+      ON CONFLICT(tenant_id,contact_id,kind) DO UPDATE SET status=excluded.status,position=excluded.position,platforms=excluded.platforms,rating=excluded.rating,reviews=excluded.reviews,checked_at=excluded.checked_at`)
+      .bind(TENANT, id, kind, status, position, platforms, rating, reviews, now).run();
+    if (kind === "web_rank" && !website) { await save("no_website", null, "", null, null); return ok({ ok: true, status: "no_website", position: null, platforms: [], usedToday: await creditsUsedToday(db), cap: dailyCap(env) }); }
+    const cap = dailyCap(env);
+    if (cap === 0 || await creditsUsedToday(db) >= cap) return fail(429, `Daily search limit of ${cap} reached.`);
+    const jobId = crypto.randomUUID();
+    await db.prepare("INSERT INTO crm_sweep_jobs (tenant_id,id,job_id,town,trade,status,payload_json,created_at,updated_at) VALUES(?,?,?,?,?,'completed','{}',?,?)").bind(TENANT, jobId, jobId, town.slice(0, 80), `web-${kind}`, now, now).run();
+    let data: unknown;
+    try {
+      const url = new URL("https://serpapi.com/search.json");
+      url.search = new URLSearchParams({ engine: "google", q: kind === "web_rank" ? `${category} ${town}` : `${pii.businessName} ${town}`, hl: "en", gl: "za", google_domain: "google.co.za", num: "20", api_key: env.SERPAPI_KEY }).toString();
+      const res = await fetcher(url.toString(), { signal: AbortSignal.timeout(20_000) });
+      if (!res.ok) throw new Error(`status ${res.status}`);
+      data = await res.json();
+    } catch { return fail(502, "The search could not be completed. Try again shortly."); }
+    const results = parseOrganic(data);
+    let out: { status: string; position: number | null; platforms: string[]; rating: number | null; reviews: number | null };
+    if (kind === "web_rank") {
+      const position = ownSitePosition(results, website);
+      out = { status: position ? "ranked" : "not_ranked", position, platforms: [], rating: null, reviews: null };
+    } else {
+      const f = platformsFound(results, pii.businessName, website, data);
+      out = { status: f.platforms.length ? "found" : "not_found", position: null, ...f };
+    }
+    await save(out.status, out.position, out.platforms.join(", "), out.rating, out.reviews);
+    return ok({ ok: true, ...out, resultsSeen: results.length, usedToday: await creditsUsedToday(db), cap });
   }
 
   // ---------- Client report link ----------

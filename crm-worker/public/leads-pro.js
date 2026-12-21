@@ -116,6 +116,7 @@
     const readyHtml = s.ready.slice(0, 8).map(c => `<li><div><strong>${esc(c.business_name)}</strong><span class="muted">${esc(c.town || c.sector || '')}${c.audit_score != null ? ' · score ' + esc(c.audit_score) : ''}</span></div><div><button type="button" data-open="${esc(c.id)}" data-compose="1">Message</button></div></li>`).join('');
     const kpis = `<div class="kpis"><div class="kpi k1"><span>Total leads</span><strong>${s.total}</strong></div><div class="kpi k2"><span>Ready to message</span><strong>${s.ready.length}</strong></div><div class="kpi k3"><span>Follow up due</span><strong>${s.due.length}</strong></div><div class="kpi k4"><span>Quoted or accepted</span><strong>${(s.stages.quoted || 0) + (s.stages.accepted || 0)}</strong></div><div class="kpi k5"><span>Live clients</span><strong>${s.stages.live || 0}</strong></div></div>`;
     const mrrCard = isOwner() ? `<section class="mrr"><span>Monthly recurring income</span><strong>${esc(money(s.mrr))}</strong><em>${s.mrrClients} live client${s.mrrClients === 1 ? '' : 's'} on a monthly fee</em></section>` : '';
+    const findPanel = isOwner() ? `<section class="card find-leads"><div class="row-between"><div><h3>Find more leads</h3><p class="muted">Pick towns and a trade, run a Google Maps search, and add the businesses that are not already in here. Searches that were run recently are reused, so they cost nothing twice.</p></div><div class="actions"><button type="button" data-go-tab="sweeps">Plan a Maps search</button><button type="button" data-go-tab="nextactions" class="ghost">Next actions</button></div></div></section>` : '';
     const chipDefs = [['', 'All'], ['website', 'Own website'], ['nosite', 'No website'], ['phone', 'Has phone'], ['email', 'Has email'], ['due', 'Follow-up due'], ['fresh', 'Not contacted yet']];
     const chips = `<div class="chips">${chipDefs.map(([k, l]) => `<button type="button" class="chip-f${f.has === k ? ' on' : ''}" data-chip="${k}">${l}</button>`).join('')}</div>`;
     const bulk = state.selected.size ? `<div class="bulkbar" data-bulkbar>
@@ -142,6 +143,7 @@
       ${state.flash ? `<div class="banner" role="status">${esc(state.flash)}</div>` : ''}
       ${kpis}
       ${mrrCard}
+      ${findPanel}
       <section class="card"><div class="row-between"><h2>Leads</h2><div class="actions">
         ${isOwner() ? '<button type="button" data-add-toggle>Add a lead</button><button type="button" data-export class="ghost">Export CSV</button><button type="button" data-optout-open class="ghost">Opt-out list</button><button type="button" data-dups-open class="ghost">Duplicates</button><button type="button" data-insights-open class="ghost">By town and sector</button>' : ''}
         <button type="button" data-reload class="ghost">Refresh</button></div></div>
@@ -480,6 +482,7 @@
     if (!t || !content.contains(t) || content.dataset.leadsPro !== 'on') return;
     if (t.dataset.open) { ev.preventDefault(); await openProfile(t.dataset.open, t.dataset.compose === '1'); return; }
     if (t.matches('[data-back]')) { renderList(); return; }
+    if (t.matches('[data-go-tab]')) { const b = document.querySelector(`[data-tab="${t.dataset.goTab}"]`); if (b) b.click(); return; }
     if (t.matches('[data-chip]')) { state.f.has = t.dataset.chip; state.page = 0; renderList(); return; }
     if (t.matches('[data-stage-filter]')) { state.f.stage = state.f.stage === t.dataset.stageFilter ? '' : t.dataset.stageFilter; state.page = 0; renderList(); return; }
     if (t.matches('[data-reload]')) { state.selected.clear(); loadAll(true); renderList(); return; }

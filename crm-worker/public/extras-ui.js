@@ -149,6 +149,32 @@
     return card;
   }
 
+  function webCard() {
+    const card = section('Web search checks', 'Each check uses one search credit. "Website rank" shows where the lead\'s own website appears on Google for its trade and town. "Platforms" shows whether the business turns up on Facebook, Booking.com and similar sites, and any rating Google shows for it.');
+    const pick = el('select', { 'aria-label': 'Lead' }, el('option', { value: '', text: 'Choose a lead...' }));
+    const rank = el('button', { type: 'button', text: 'Website rank' }), plat = el('button', { type: 'button', text: 'Platforms' });
+    const msg = el('p', { class: 'muted', 'aria-live': 'polite' }), out = el('div', {});
+    card.append(el('p', {}, pick), el('p', {}, rank, ' ', plat), msg, out);
+    (window.crmListAllContacts ? window.crmListAllContacts() : Promise.resolve([])).then(cs => { for (const c of cs.filter(c => c.town && c.lead_status !== 'do_not_contact').slice(0, 800)) pick.append(el('option', { value: c.id, text: `${c.business_name} (${c.town})` })); }).catch(() => {});
+    const word = c => c.kind === 'web_rank' ? (c.status === 'ranked' ? `Position ${c.position}` : c.status === 'no_website' ? 'No website' : 'Not in the first 20') : (c.status === 'found' ? c.platforms : 'Not found on any');
+    const refresh = async () => {
+      try {
+        const r = await window.api('/admin/web-checks');
+        out.replaceChildren(table(['Business', 'Town', 'Check', 'Result', 'Rating', 'Checked'], r.checks.map(c => [c.businessName, c.town, c.kind === 'web_rank' ? 'Website rank' : 'Platforms', word(c), c.rating ? `${c.rating} (${c.reviews || 0})` : '', String(c.checkedAt || '').slice(0, 10)])));
+        msg.textContent = r.configured ? `Searches used today: ${r.usedToday} of ${r.cap}.` : 'Not switched on yet: the SerpApi key has not been added.';
+      } catch { /* ignore */ }
+    };
+    const check = kind => async () => {
+      if (!pick.value) { msg.textContent = 'Choose a lead first.'; return; }
+      rank.disabled = plat.disabled = true; msg.textContent = 'Searching...';
+      try { await window.api('/admin/web-check', { method: 'POST', body: JSON.stringify({ contactId: pick.value, kind }) }); await refresh(); }
+      catch (e) { msg.textContent = e instanceof Error ? e.message : 'Check failed.'; }
+      rank.disabled = plat.disabled = false;
+    };
+    rank.addEventListener('click', check('web_rank')); plat.addEventListener('click', check('platforms')); refresh();
+    return card;
+  }
+
   function reportCard() {
     const card = section('Monthly report', 'A one-page summary for the month. Print it to save as a PDF.');
     const month = el('input', { type: 'month', value: new Date().toISOString().slice(0, 7), 'aria-label': 'Month' });
@@ -178,7 +204,7 @@
 
   function showTools() {
     content.dataset.leadsPro = 'off';
-    content.replaceChildren(speedCard(), queueCard(), mapsCard(), importCard(), reportCard());
+    content.replaceChildren(speedCard(), queueCard(), mapsCard(), webCard(), importCard(), reportCard());
   }
 
   nextTab.addEventListener('click', showNext);
