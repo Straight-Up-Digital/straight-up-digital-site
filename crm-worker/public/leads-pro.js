@@ -126,7 +126,7 @@
         <input type="date" data-bulk-follow aria-label="Follow-up date">
         <button type="button" data-bulk-apply>Apply</button>
         ${isOwner() && state.team && state.team.length ? `<select data-bulk-rep aria-label="Representative"><option value="">Assign to...</option>${state.team.map(u => `<option value="${esc(u.id)}">${esc(u.full_name)}</option>`).join('')}</select>
-        <select data-bulk-tier aria-label="Lead tier"><option value="tier1">Tier 1</option><option value="tier2">Tier 2</option></select>
+        
         <button type="button" data-bulk-assign>Assign</button>` : ''}
         <button type="button" data-bulk-dnc class="ghost">Mark do not contact</button>
         <button type="button" data-bulk-clear class="ghost">Clear</button>
@@ -146,7 +146,7 @@
       ${mrrCard}
       ${findPanel}
       <section class="card"><div class="row-between"><h2>Leads</h2><div class="actions">
-        ${isOwner() ? '<button type="button" data-add-toggle>Add a lead</button><button type="button" data-export class="ghost">Export CSV</button><button type="button" data-optout-open class="ghost">Opt-out list</button><button type="button" data-dups-open class="ghost">Duplicates</button><button type="button" data-insights-open class="ghost">By town and sector</button>' : ''}
+        ${role() === 'consultant' ? '<button type="button" data-add-toggle>Add a lead</button>' : ''}${isOwner() ? '<button type="button" data-add-toggle>Add a lead</button><button type="button" data-export class="ghost">Export CSV</button><button type="button" data-optout-open class="ghost">Opt-out list</button><button type="button" data-dups-open class="ghost">Duplicates</button><button type="button" data-insights-open class="ghost">By town and sector</button>' : ''}
         <button type="button" data-reload class="ghost">Refresh</button></div></div>
         <p class="muted" data-load-status aria-live="polite">${state.error ? '' : state.loading ? `Loaded ${state.contacts.length} so far...` : `${s.total} leads${s.dnc ? ', ' + s.dnc + ' do not contact' : ''}${s.noInfo ? ', ' + s.noInfo + ' with no phone or email' : ''}`}</p>
         ${state.error ? `<p class="error">${esc(state.error)}</p>` : ''}
@@ -275,7 +275,7 @@
     const timeline = activities.length ? activities.map(a => `<li><div><strong>${esc(a.event_type)}</strong> <span class="muted">${esc(a.channel)} · ${esc(a.direction)} · ${esc(fmtDate(a.created_at))}</span></div><div>${esc(a.summary)}</div>${a.outcome ? `<div class="muted">Outcome: ${esc(a.outcome)}</div>` : ''}</li>`).join('') : '<li class="muted">No activity logged yet.</li>';
     const rep = isOwner() ? `<section class="card"><h3>Assignment</h3><form data-assign-form>
         <label>Representative<select name="userId"><option value="">Unassigned</option>${(team || []).map(u => `<option value="${esc(u.id)}"${c.assigned_user_id === u.id ? ' selected' : ''}>${esc(u.full_name)}</option>`).join('')}</select></label>
-        <label>Lead tier<select name="leadSourceTier">${(c.source === 'website_inbound' ? ['tier3'] : ['unknown', 'tier1', 'tier2']).map(t => `<option value="${t}"${(c.lead_source_tier || 'unknown') === t ? ' selected' : ''}>${t === 'unknown' ? 'Unclassified' : t.toUpperCase()}</option>`).join('')}</select></label>
+        <p class="muted">Lead tier: ${({tier1:'Tier 1 (added by you or a rep)',tier2:'Tier 2 (Google Maps sweep)',tier3:'Tier 3 (website enquiry)'})[c.lead_source_tier] || 'Not set'}</p>
         <label>Reason<select name="reason"><option value="owner_review">Owner review</option><option value="rep_capacity">Representative capacity</option><option value="">Not specified</option></select></label>
         <p class="error" data-assign-error aria-live="polite"></p><button type="submit">Save assignment</button></form></section>` : '';
     content.innerHTML = `
@@ -526,11 +526,11 @@
     }
     if (t.matches('[data-bulk-apply]')) { await bulkApply('set'); return; }
     if (t.matches('[data-bulk-assign]')) {
-      const rep = content.querySelector('[data-bulk-rep]').value, tier = content.querySelector('[data-bulk-tier]').value, msg = content.querySelector('[data-bulk-msg]');
+      const rep = content.querySelector('[data-bulk-rep]').value, tier = '', msg = content.querySelector('[data-bulk-msg]');
       if (!rep) { msg.textContent = 'Choose a representative first.'; return; }
       const ids = [...state.selected]; msg.textContent = `Assigning ${ids.length}...`;
       content.querySelectorAll('[data-bulkbar] button').forEach(b => { b.disabled = true; });
-      const res = await mapLimit(ids, 4, async id => { const r = await window.api(`/admin/contacts/${encodeURIComponent(id)}/assign`, { method: 'POST', body: JSON.stringify({ userId: rep, leadSourceTier: tier, reason: 'owner_review' }) }); const c = state.contacts.find(x => x.id === id); if (c) applyLocal(c, { assigned_user_id: (r && r.assignedUserId) || rep, lead_source_tier: tier }); });
+      const res = await mapLimit(ids, 4, async id => { const r = await window.api(`/admin/contacts/${encodeURIComponent(id)}/assign`, { method: 'POST', body: JSON.stringify({ userId: rep, reason: 'owner_review' }) }); const c = state.contacts.find(x => x.id === id); if (c) applyLocal(c, { assigned_user_id: (r && r.assignedUserId) || rep, lead_source_tier: tier }); });
       state.selected.clear(); state.flash = `${res.ok} assigned${res.failed ? `, ${res.failed} failed (${res.lastError})` : ''}.`; renderList(); return;
     }
     if (t.matches('[data-bulk-dnc]')) {
@@ -620,7 +620,7 @@
     } else if (form.matches('[data-assign-form]')) {
       ev.preventDefault(); submit.disabled = true;
       const c = state.contacts.find(x => x.id === state.view);
-      try { const r = await window.api(`/admin/contacts/${encodeURIComponent(c.id)}/assign`, { method: 'POST', body: JSON.stringify({ userId: get('userId'), leadSourceTier: get('leadSourceTier'), reason: get('reason') }) }); applyLocal(c, { assigned_user_id: (r && r.assignedUserId) || get('userId') || null, lead_source_tier: get('leadSourceTier') }); submit.disabled = false; form.querySelector('[data-assign-error]').textContent = 'Saved.'; } catch (e) { fail('[data-assign-error]', e, 'Could not save assignment.'); }
+      try { const r = await window.api(`/admin/contacts/${encodeURIComponent(c.id)}/assign`, { method: 'POST', body: JSON.stringify({ userId: get('userId'), reason: get('reason') }) }); applyLocal(c, { assigned_user_id: (r && r.assignedUserId) || get('userId') || null, lead_source_tier: get('leadSourceTier') }); submit.disabled = false; form.querySelector('[data-assign-error]').textContent = 'Saved.'; } catch (e) { fail('[data-assign-error]', e, 'Could not save assignment.'); }
     } else if (form.matches('[data-tpl-form]')) {
       ev.preventDefault(); submit.disabled = true;
       const body = { name: get('name'), body: get('body') }; if (form.elements.subject) body.subject = get('subject');

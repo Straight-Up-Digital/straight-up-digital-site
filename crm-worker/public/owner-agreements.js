@@ -4,17 +4,20 @@
   if (!identity || !content) return;
   const isOwner = () => identity.textContent.split('·').at(-1)?.trim() === 'owner';
   const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+  // Shown to the owner as plain percentages and rand; stored as basis points and cents.
   const fields = [
-    ['once_off_bps', 'Once-off commission (basis points)'],
-    ['annual_hosting_bps', 'Annual hosting commission (basis points)'],
-    ['monthly_hosting_trail_bps', 'Monthly hosting, every payment including the first (basis points)'],
-    ['retainer_trail_bps', 'Retainer trail (basis points)'],
-    ['audit_conversion_bonus_cents', 'Audit conversion bonus (cents)'],
-    ['audit_conversion_days', 'Audit conversion window (days)'],
-    ['tier3_multiplier_bps', 'Tier 3 multiplier (basis points)'],
-    ['clawback_days', 'Clawback window (days)'],
-    ['payout_day', 'Payout day of month (1 to 28)'],
+    ['once_off_bps', 'Once-off sales (% of sale)', 'pct'],
+    ['annual_hosting_bps', 'Annual hosting (% of sale)', 'pct'],
+    ['monthly_hosting_trail_bps', 'Monthly hosting, every payment including the first (% of payment)', 'pct'],
+    ['retainer_trail_bps', 'Monthly support retainer (% of payment)', 'pct'],
+    ['audit_conversion_bonus_cents', 'Audit conversion bonus (R)', 'rand'],
+    ['audit_conversion_days', 'Audit conversion window (days)', 'int'],
+    ['tier3_multiplier_bps', 'Website enquiries (Tier 3) pay this % of the normal commission', 'pct'],
+    ['clawback_days', 'Clawback window (days)', 'int'],
+    ['payout_day', 'Payout day of month (1 to 28)', 'int'],
   ];
+  const toStored = (kind, v) => kind === 'pct' ? Math.round(Number(v) * 100) : kind === 'rand' ? Math.round(Number(v) * 100) : Number(v);
+  const toShown = (kind, v) => kind === 'pct' || kind === 'rand' ? v / 100 : v;
   const proposedTerms = {
     once_off_bps: 3500,
     annual_hosting_bps: 3000,
@@ -40,8 +43,8 @@
     section.className = 'card';
     const representativeOptions = representatives
       .map(user => `<option value="${esc(user.id)}">${esc(user.full_name)}${user.active === 1 ? '' : ' (inactive)'}</option>`).join('');
-    const termFields = fields.map(([name, label]) =>
-      `<label>${label}<input name="${name}" type="number" min="0" step="1" value="${proposedTerms[name]}" required></label>`).join('');
+    const termFields = fields.map(([name, label, kind]) =>
+      `<label>${label}<input name="${name}" type="number" min="0" step="${kind === 'int' ? '1' : '0.01'}" value="${toShown(kind, proposedTerms[name])}" required></label>`).join('');
     section.innerHTML = `<h2>Verified commission agreements</h2>
       <p class="muted">The prefilled values are a proposed schedule matching the supplied draft, not an active agreement. Enter terms exactly as written in each representative's signed agreement. Verify the signed copy outside this portal, then provide its SHA-256 fingerprint and confirm that verification. The fingerprint is not the document itself.</p>
       <form data-agreement-create>
@@ -108,7 +111,7 @@
     try {
       if (form.matches('[data-agreement-create]')) {
         const values = Object.fromEntries(new FormData(form));
-        const agreementTerms = Object.fromEntries(fields.map(([name]) => [name, Number(values[name])]));
+        const agreementTerms = Object.fromEntries(fields.map(([name, , kind]) => [name, toStored(kind, values[name])]));
         // Stored for compatibility: the first month is paid at the same flat rate as every other month.
         agreementTerms.monthly_hosting_first_bps = agreementTerms.monthly_hosting_trail_bps;
         await api('/admin/commission-agreements', { method: 'POST', body: JSON.stringify({

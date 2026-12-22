@@ -29,7 +29,7 @@
         ? `<option value="${esc(contact.assigned_user_id)}" selected disabled>Unavailable representative</option>` : '';
       td.innerHTML = `<form data-owner-contact-assign data-id="${esc(contact.id)}">
         <label>Representative<select name="userId"><option value="">Unassigned</option>${currentRep}${repOptions}</select></label>
-        <label>Lead tier<select name="leadSourceTier">${tiers}</select></label>
+        <p class="muted">Lead tier: ${({tier1:'Tier 1 (added by you or a rep)',tier2:'Tier 2 (Google Maps sweep)',tier3:'Tier 3 (website enquiry)'})[contact.lead_source_tier] || 'Not set'}</p>
         <label>Reason<select name="reason"><option value="">Not specified</option><option value="owner_review">Owner review</option><option value="rep_capacity">Representative capacity</option><option value="specialist_fit">Specialist fit</option><option value="client_request">Client request</option></select></label>
         <p class="error" data-owner-lead-error aria-live="polite"></p><button type="submit">Save assignment</button>
       </form>`;
@@ -128,7 +128,7 @@
         }) });
       } else {
         await api('/admin/contacts/' + encodeURIComponent(form.dataset.id) + '/assign', {
-          method: 'POST', body: JSON.stringify({ userId: value('userId'), leadSourceTier: value('leadSourceTier'), reason: value('reason') }),
+          method: 'POST', body: JSON.stringify({ userId: value('userId'), reason: value('reason') }),
         });
       }
       content.dataset.ownerLeadsEnhanced = '';

@@ -43,8 +43,8 @@ async function assignEnquiryApi(request: Request, path: string, method: string, 
   const b = parsed.body;
   const assignmentReasons = ["", "owner_review", "rep_capacity", "specialist_fit", "client_request"];
   if (Object.keys(b).some(key => !["userId", "leadSourceTier", "reason"].includes(key))
-      || (b.userId !== "" && typeof b.userId !== "string") || typeof b.leadSourceTier !== "string"
-      || !["unknown", "tier1", "tier2", "tier3"].includes(b.leadSourceTier)
+      || (b.userId !== "" && typeof b.userId !== "string")
+      || (b.leadSourceTier !== undefined && (typeof b.leadSourceTier !== "string" || !["unknown", "tier1", "tier2", "tier3"].includes(b.leadSourceTier)))
       || (b.reason !== undefined && (typeof b.reason !== "string" || !assignmentReasons.includes(b.reason)))) return fail(400, "Choose a valid representative, lead-source tier, and assignment reason");
   const userId = typeof b.userId === "string" ? b.userId : "";
   const enquiryId = match[1];
@@ -52,13 +52,14 @@ async function assignEnquiryApi(request: Request, path: string, method: string, 
     .bind(TENANT, enquiryId).first<{ id: string; linked_contact_id: string; assigned_user_id: string }>();
   if (!enquiry) return fail(404, "Website enquiry not found");
   const contactId = enquiry.linked_contact_id || "";
+  // Website enquiries are always tier 3 once they are linked to a contact.
+  const tier = contactId ? "tier3" : "unknown";
   if (userId && !contactId) return fail(409, "Convert this enquiry to a contact before assigning a representative");
   if (userId) {
     const rep = await db.prepare("SELECT id FROM crm_users WHERE tenant_id=? AND id=? AND role='consultant' AND active=1").bind(TENANT, userId).first<{ id: string }>();
     if (!rep) return fail(400, "Only an active consultant can receive an enquiry");
   }
-  if (!contactId && b.leadSourceTier !== "unknown") return fail(400, "Set a lead tier only after the enquiry is linked to a contact");
-  if (contactId) {
+    if (contactId) {
     const contact = await db.prepare("SELECT id FROM crm_contacts WHERE tenant_id=? AND id=?").bind(TENANT, contactId).first<{ id: string }>();
     if (!contact) return fail(409, "The linked contact is missing; resolve the enquiry link before assignment");
   }
@@ -70,7 +71,7 @@ async function assignEnquiryApi(request: Request, path: string, method: string, 
   ];
   if (contactId) {
     statements.push(db.prepare("UPDATE crm_contacts SET assigned_user_id=?,lead_source_tier=?,lead_source_set_at=?,updated_at=? WHERE tenant_id=? AND id=? AND EXISTS (SELECT 1 FROM crm_website_enquiries WHERE tenant_id=? AND id=? AND assigned_user_id=?)")
-      .bind(userId, b.leadSourceTier, b.leadSourceTier === "unknown" ? "" : now, now, TENANT, contactId, TENANT, enquiryId, userId));
+      .bind(userId, tier, tier === "unknown" ? "" : now, now, TENANT, contactId, TENANT, enquiryId, userId));
   }
   statements.push(db.prepare(`INSERT INTO crm_lead_assignment_history (tenant_id,id,entity_type,entity_id,previous_user_id,new_user_id,actor_user_id,reason,created_at)
     SELECT ?,?,'website_enquiry',?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM crm_website_enquiries WHERE tenant_id=? AND id=? AND assigned_user_id=?)`)
@@ -126,10 +127,10 @@ async function convertEnquiry(session: EnquirySession, env: EnquiryEnv, enquiryI
     outcome: payload.serviceInterest,
   });
   const statements: D1PreparedStatement[] = [
-    db.prepare(`INSERT INTO crm_contacts (tenant_id,id,business_name,lead_status,pipeline_stage,source,created_at,updated_at)
-      SELECT ?,?,'','new','new','website_inbound',?,?
+    db.prepare(`INSERT INTO crm_contacts (tenant_id,id,business_name,lead_status,pipeline_stage,source,created_at,updated_at,lead_source_tier,lead_source_set_at)
+      SELECT ?,?,'','new','new','website_inbound',?,?,'tier3',?
       WHERE EXISTS (SELECT 1 FROM crm_website_enquiries WHERE tenant_id=? AND id=? AND linked_contact_id='')`)
-      .bind(TENANT, contactId, now, now, TENANT, enquiryId),
+      .bind(TENANT, contactId, now, now, now, TENANT, enquiryId),
     db.prepare(`INSERT INTO crm_pii_vault (tenant_id,entity_type,entity_id,ciphertext,key_id,payload_version,created_at,updated_at)
       SELECT ?,'contact',?,?,?,1,?,? WHERE EXISTS (SELECT 1 FROM crm_contacts WHERE tenant_id=? AND id=?)`)
       .bind(TENANT, contactId, contactPii.ciphertext, contactPii.keyId, now, now, TENANT, contactId),

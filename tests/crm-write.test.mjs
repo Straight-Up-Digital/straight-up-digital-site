@@ -93,7 +93,7 @@ class WriteD1 {
       async run() {
         db.calls.push({ sql, values: [...values], kind: "run" });
         if (sql.includes("INSERT INTO crm_contacts")) {
-          db.contacts.push({ tenant: values[0], id: values[1], assigned: "", source: values[6], createdAt: values.at(-2), updatedAt: values.at(-1) });
+          db.contacts.push({ tenant: values[0], id: values[1], assigned: values[12] || "", source: values[6], tier: values[10], createdAt: values[8], updatedAt: values[9] });
           return { success: true, meta: { changes: 1 } };
         }
         if (sql.includes("INSERT INTO crm_activities")) {
@@ -192,13 +192,28 @@ test("owner creates a contact with encrypted identity and no inferred consent", 
   assert.equal(db.lookupRows.length, 2);
 });
 
-test("consultants cannot create contacts directly", async () => {
+test("a consultant can add their own lead: it is assigned to them, tier 1, and the source cannot be faked", async () => {
   const { db, sessionToken, csrfToken } = await seed();
   const response = await worker.fetch(writeRequest("/api/contacts", {
-    sessionToken, csrfToken, method: "POST", body: { businessName: "Synthetic lead" },
+    sessionToken, csrfToken, method: "POST", body: { businessName: "Synthetic lead", source: "website_inbound" },
   }), env(db));
-  assert.equal(response.status, 403);
-  assert.equal(db.contacts.length, 2);
+  assert.equal(response.status, 201);
+  const added = db.contacts.at(-1);
+  assert.equal(db.contacts.length, 3);
+  assert.equal(added.assigned, "synthetic-rep");
+  assert.equal(added.source, "crm_manual");
+  assert.equal(added.tier, "tier1");
+});
+
+test("owner leads from a sweep are tier 2 and manual ones tier 1", async () => {
+  const { db, sessionToken, csrfToken } = await seed("owner");
+  for (const [source, tier] of [["sweep", "tier2"], ["crm_manual", "tier1"]]) {
+    const response = await worker.fetch(writeRequest("/api/contacts", {
+      sessionToken, csrfToken, method: "POST", body: { businessName: `Synthetic ${source}`, source, phone: `082${source === "sweep" ? "1111111" : "2222222"}` },
+    }), env(db));
+    assert.equal(response.status, 201);
+    assert.equal(db.contacts.at(-1).tier, tier);
+  }
 });
 
 test("owner can assign a manual lead to an active representative with explicit tier and reason", async () => {

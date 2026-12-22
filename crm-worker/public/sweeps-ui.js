@@ -64,7 +64,7 @@
           addMsg.textContent = `Adding ${added + dups + failed + 1} of ${picks.length}...`;
           const phone = digits(c.phone).length >= 7 ? c.phone : '';
           try {
-            await window.api('/contacts', { method: 'POST', body: JSON.stringify({ businessName: c.name, phone, town: townName, websiteUrl: c.website, sector: nicheName, location: c.address, notes: `Found by Google Maps sweep: ${nicheName} in ${townName}.${c.website ? '' : ' No website listed.'}` }) });
+            await window.api('/contacts', { method: 'POST', body: JSON.stringify({ source: 'sweep', businessName: c.name, phone, town: townName, websiteUrl: c.website, sector: nicheName, location: c.address, notes: `Found by Google Maps sweep: ${nicheName} in ${townName}.${c.website ? '' : ' No website listed.'}` }) });
             added++;
           } catch (e) { if (e instanceof Error && /already exists/iu.test(e.message)) dups++; else failed++; }
         }

@@ -1,3 +1,4 @@
+export type ProductRule = { mode: "percent"; bps: number } | { mode: "rand"; cents: number } | { mode: "none" };
 export type LeadTier = "tier1" | "tier2" | "tier3" | "unknown";
 export type CommissionItem = "once_off" | "annual_hosting" | "monthly_hosting_first" | "monthly_hosting_trail" | "retainer_trail";
 export type AgreementTerms = {
@@ -36,6 +37,8 @@ export type CommissionInput = {
   bonusAvailable?: boolean;
   auditConversionDays?: number | null;
   auditConversionId?: string | null;
+  /** The owner's choice for this product: a percentage, a fixed rand amount, or none. Missing means the agreement rate applies. */
+  productRule?: ProductRule | null;
 };
 export type BundleCommissionInput = Omit<CommissionInput, "item"> & {
   buildListAmountCents: number;
@@ -56,6 +59,8 @@ export type CommissionResult = {
   payoutDueOn: string;
   clawbackUntil: string;
   auditConversionId: string | null;
+  calcMode: "percent" | "rand";
+  fixedAmountCents: number;
 } | { eligible: false; reason: string };
 export type BundleCommissionResult =
   | { eligible: true; components: Array<{ item: "once_off" | "annual_hosting"; result: Extract<CommissionResult, { eligible: true }> }> }
@@ -119,10 +124,16 @@ export function calculateCommission(input: CommissionInput): CommissionResult {
     monthly_hosting_trail: a.terms.monthly_hosting_trail_bps,
     retainer_trail: a.terms.retainer_trail_bps,
   };
-  const rateBps = standardRate[input.item];
+  const rule = input.productRule ?? null;
+  if (rule && rule.mode === "none") return DENIED("no_commission_for_product");
+  if (rule && rule.mode === "percent" && (!Number.isSafeInteger(rule.bps) || rule.bps < 0 || rule.bps > 10_000)) return DENIED("invalid_product_rule");
+  if (rule && rule.mode === "rand" && (!Number.isSafeInteger(rule.cents) || rule.cents < 0)) return DENIED("invalid_product_rule");
+  const rateBps = rule && rule.mode === "percent" ? rule.bps : rule && rule.mode === "rand" ? 0 : standardRate[input.item];
   const sourceMultiplierBps = input.leadTier === "tier3" ? a.terms.tier3_multiplier_bps : 10_000;
   const effectiveRateBps = Math.floor((rateBps * sourceMultiplierBps + 5_000) / 10_000);
-  const baseCommissionCents = moneyRate(net, effectiveRateBps);
+  // A rand amount can never be more than what was actually collected (after VAT and pass-through costs).
+  const fixedAmountCents = rule && rule.mode === "rand" ? Math.min(rule.cents, net) : 0;
+  const baseCommissionCents = rule && rule.mode === "rand" ? moneyRate(fixedAmountCents, sourceMultiplierBps) : moneyRate(net, effectiveRateBps);
   const withinWindow = input.auditConversionDays !== null && input.auditConversionDays !== undefined
     && Number.isInteger(input.auditConversionDays) && input.auditConversionDays >= 0 && input.auditConversionDays <= a.terms.audit_conversion_days;
   const auditId = typeof input.auditConversionId === "string" ? input.auditConversionId.trim() : "";
@@ -147,6 +158,8 @@ export function calculateCommission(input: CommissionInput): CommissionResult {
     payoutDueOn: dateOnly(payout),
     clawbackUntil: dateOnly(clawback),
     auditConversionId: auditBonusCents > 0 ? auditId : null,
+    calcMode: rule && rule.mode === "rand" ? "rand" : "percent",
+    fixedAmountCents,
   };
 }
 
@@ -183,8 +196,13 @@ export function calculateBundleCommission(input: BundleCommissionInput): BundleC
   const components: Array<{ item: "once_off" | "annual_hosting"; result: Extract<CommissionResult, { eligible: true }> }> = [];
   for (const component of componentInputs) {
     if (component.amountCents <= component.vatCents + component.passThroughCents) continue;
+    const componentWeight = component.item === "once_off" ? input.buildListAmountCents : input.annualHostingListAmountCents;
+    const productRule = input.productRule && input.productRule.mode === "rand"
+      ? { mode: "rand" as const, cents: proportionalShare(input.productRule.cents, componentWeight, totalWeight) }
+      : input.productRule;
     const result = calculateCommission({
       ...input,
+      productRule,
       item: component.item,
       amountCents: component.amountCents,
       vatCents: component.vatCents,

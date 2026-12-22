@@ -108,8 +108,8 @@ export async function syncPaidCustomerToCrm(env: CloudflareWorkerEnv, input: Pai
     const ciphertext = await encryptPii(env, vaultContext(contactId), JSON.stringify(pii));
     const emailToken = activeToken(env, emailCandidates);
     const phoneToken = input.whatsapp ? activeToken(env, phoneCandidates) : "";
-    statements.push(db.prepare(`INSERT OR IGNORE INTO crm_contacts (tenant_id,id,business_name,email,phone,lead_status,pipeline_stage,source,next_follow_up_date,consent_text_version,consent_recorded_at,created_at,updated_at)
-      VALUES(?,?,?,?,?,'active_client',?,'website_inbound','',?,?,?,?)`).bind(TENANT, contactId, "", emailToken, phoneToken, stage, input.consentTextVersion || "checkout-v1", input.consentRecordedAt || now, now, now));
+    statements.push(db.prepare(`INSERT OR IGNORE INTO crm_contacts (tenant_id,id,business_name,email,phone,lead_status,pipeline_stage,source,next_follow_up_date,consent_text_version,consent_recorded_at,created_at,updated_at,lead_source_tier,lead_source_set_at)
+      VALUES(?,?,?,?,?,'active_client',?,'website_inbound','',?,?,?,?,'tier3',?)`).bind(TENANT, contactId, "", emailToken, phoneToken, stage, input.consentTextVersion || "checkout-v1", input.consentRecordedAt || now, now, now, now));
     statements.push(vaultStatement(db, "contact", contactId, ciphertext, encryptedPiiKeyId(ciphertext), now));
     statements.push(...lookupStatements(db, contactId, "email", emailCandidates, now));
     statements.push(...lookupStatements(db, contactId, "phone", phoneCandidates, now));
@@ -130,10 +130,10 @@ export async function syncPaidCustomerToCrm(env: CloudflareWorkerEnv, input: Pai
   }
   const commissionItem = commission && rep.assigned ? commission.item : "";
   statements.push(db.prepare(`INSERT OR IGNORE INTO crm_payments (tenant_id,id,contact_id,invoice_id,amount_cents,paid_on,method,reference,notes,created_at,
-      commission_item_type,commission_user_id,commission_source_tier,commission_source_type,commission_bundle_build_list_cents,commission_bundle_annual_hosting_list_cents)
-    VALUES(?,?,?,NULL,?,?,?,'','',?,?,?,?,?,?,?)`).bind(TENANT, paymentId, contactId, input.amountSubunit, input.paidAt, "paystack", now,
+      commission_item_type,commission_user_id,commission_source_tier,commission_source_type,commission_bundle_build_list_cents,commission_bundle_annual_hosting_list_cents,commission_product_id)
+    VALUES(?,?,?,NULL,?,?,?,'','',?,?,?,?,?,?,?,?)`).bind(TENANT, paymentId, contactId, input.amountSubunit, input.paidAt, "paystack", now,
       commissionItem, commissionItem ? rep.assigned : "", commissionItem ? rep.tier : "unknown", commissionItem ? rep.source : "",
-      commissionItem ? commission!.bundleBuildListCents : 0, commissionItem ? commission!.bundleAnnualHostingListCents : 0));
+      commissionItem ? commission!.bundleBuildListCents : 0, commissionItem ? commission!.bundleAnnualHostingListCents : 0, commissionItem ? input.productId : ""));
   // The Billing tab reads these from the encrypted vault and fails if the record is missing.
   const paymentCipher = await encryptPii(env, { tenantId: TENANT, entityType: "payment", entityId: paymentId }, JSON.stringify({ reference: input.reference, notes: paymentNotes }));
   statements.push(vaultStatement(db, "payment", paymentId, paymentCipher, encryptedPiiKeyId(paymentCipher), now));

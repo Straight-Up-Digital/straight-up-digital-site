@@ -138,3 +138,53 @@ test("bundle allocation proportionally excludes VAT and pass-through fees and su
     annualHostingListAmountCents: 129000,
   }), { eligible: false, reason: "invalid_bundle_components" });
 });
+
+test("a product set to a percentage uses that percentage instead of the agreement rate", () => {
+  const r = calculateCommission(base({ productRule: { mode: "percent", bps: 1000 } }));
+  assert.equal(r.eligible && r.rateBps, 1000);
+  assert.equal(r.eligible && r.baseCommissionCents, 15000);
+  assert.equal(r.eligible && r.calcMode, "percent");
+});
+
+test("a product set to a rand amount pays that amount, capped at what was collected", () => {
+  const r = calculateCommission(base({ productRule: { mode: "rand", cents: 25000 } }));
+  assert.equal(r.eligible && r.baseCommissionCents, 25000);
+  assert.equal(r.eligible && r.fixedAmountCents, 25000);
+  assert.equal(r.eligible && r.calcMode, "rand");
+  const capped = calculateCommission(base({ amountCents: 10000, productRule: { mode: "rand", cents: 25000 } }));
+  assert.equal(capped.eligible && capped.baseCommissionCents, 10000);
+});
+
+test("a rand amount is excluded from VAT collected and still scaled for tier 3", () => {
+  const r = calculateCommission(base({ leadTier: "tier3", leadSource: "website_inbound", productRule: { mode: "rand", cents: 20000 } }));
+  assert.equal(r.eligible && r.baseCommissionCents, 10000);
+});
+
+test("a product set to none pays no commission", () => {
+  const r = calculateCommission(base({ productRule: { mode: "none" } }));
+  assert.deepEqual(r, { eligible: false, reason: "no_commission_for_product" });
+});
+
+test("a missing product rule keeps the agreement rate, and a bad rule is refused", () => {
+  const r = calculateCommission(base({ productRule: null }));
+  assert.equal(r.eligible && r.baseCommissionCents, 52500);
+  assert.equal(calculateCommission(base({ productRule: { mode: "percent", bps: 20000 } })).eligible, false);
+  assert.equal(calculateCommission(base({ productRule: { mode: "rand", cents: -1 } })).eligible, false);
+});
+
+test("a rand amount on a bundle is split between build and hosting by list price", () => {
+  const r = calculateBundleCommission({ ...base({ amountCents: 300000 }), item: undefined, buildListAmountCents: 200000, annualHostingListAmountCents: 100000, productRule: { mode: "rand", cents: 30000 } });
+  assert.equal(r.eligible, true);
+  const total = r.components.reduce((n, c) => n + c.result.baseCommissionCents, 0);
+  assert.equal(total, 30000);
+  assert.deepEqual(r.components.map((c) => c.result.baseCommissionCents), [20000, 10000]);
+});
+
+test("every product the owner can price is a real checkout product", async () => {
+  const { commissionProducts } = await import("../cloudflare/commission-products.ts");
+  const { LIVE_CATALOGUE } = await import("../cloudflare/paystack.ts");
+  const ids = commissionProducts().map((p) => p.id);
+  assert.equal(new Set(ids).size, ids.length);
+  for (const id of ids) assert.ok(id in LIVE_CATALOGUE || id.startsWith("addon-extra-") || id.startsWith("hosting-") || id.startsWith("retainer-"), `unknown product ${id}`);
+  for (const id of Object.keys(LIVE_CATALOGUE)) assert.ok(ids.includes(id), `missing from commission list: ${id}`);
+});

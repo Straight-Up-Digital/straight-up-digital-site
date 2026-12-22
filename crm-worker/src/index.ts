@@ -1,6 +1,7 @@
 import { financeApi } from "./finance.ts";
 import { enquiryApi } from "./enquiries.ts";
 import { commissionAgreementApi } from "./agreements.ts";
+import { productCommissionApi } from "./product-commission.ts";
 import { migrationApi } from "./migration.ts";
 import { templatesApi } from "./templates.ts";
 import { auditApi } from "./audit.ts";
@@ -447,7 +448,7 @@ async function assignContact(request: Request, session: Session, env: Env, conta
   const body = parsed.data;
   if (Object.keys(body).some((key) => !["userId", "leadSourceTier", "reason"].includes(key))
       || (body.userId !== "" && typeof body.userId !== "string")
-      || typeof body.leadSourceTier !== "string" || !["unknown", "tier1", "tier2", "tier3"].includes(body.leadSourceTier)
+      || (body.leadSourceTier !== undefined && (typeof body.leadSourceTier !== "string" || !["unknown", "tier1", "tier2", "tier3"].includes(body.leadSourceTier)))
       || (body.reason !== undefined && (typeof body.reason !== "string" || !["", "owner_review", "rep_capacity", "specialist_fit", "client_request"].includes(body.reason)))) {
     return err(400, "Choose a valid representative, lead-source tier, and assignment reason");
   }
@@ -460,7 +461,8 @@ async function assignContact(request: Request, session: Session, env: Env, conta
   const contact = await env.CRM_DB.prepare("SELECT assigned_user_id,source FROM crm_contacts WHERE tenant_id=? AND id=?")
     .bind(TENANT, contactId).first<{ assigned_user_id: string; source: string }>();
   if (!contact) return err(404, "Contact not found");
-  const tier = body.leadSourceTier;
+  // The tier follows where the lead came from. If the screen sends nothing, use that.
+  const tier = typeof body.leadSourceTier === "string" && body.leadSourceTier !== "unknown" ? body.leadSourceTier : (TIER_FOR_SOURCE[contact.source] || "unknown");
   if ((contact.source === "website_inbound" && tier !== "tier3")
       || (contact.source !== "website_inbound" && tier === "tier3")) return err(400, "Lead tier must match the recorded lead source");
   const now = new Date().toISOString();
@@ -483,8 +485,10 @@ async function assignContact(request: Request, session: Session, env: Env, conta
   if (results[1]?.meta?.changes !== 1 || results[2]?.meta?.changes !== 1) return err(500, "Lead assignment could not be fully recorded");
   return reply({ ok: true, contactId, assignedUserId: userId || null, leadSourceTier: tier });
 }
+const TIER_FOR_SOURCE: Record<string, string> = { crm_manual: "tier1", csv_import: "tier1", legacy_import: "tier1", sweep: "tier2", website_inbound: "tier3" };
 async function createContact(request: Request, session: Session, env: Env): Promise<Response> {
-  if (!owner(session)) return err(403, "Owner access required");
+  const isRep = session.user.role === "consultant";
+  if (!owner(session) && !isRep) return err(403, "Owner or representative access required");
   const parsed = await readJsonObject(request);
   if ("response" in parsed) return parsed.response;
   const body = parsed.data;
@@ -517,11 +521,11 @@ async function createContact(request: Request, session: Session, env: Env): Prom
       || (pii.phone !== "" && pii.phone.replace(/\D/gu, "").length < 7)) return err(400, "Enter valid contact details within the allowed field limits");
   const leadStatus = body.leadStatus === undefined ? "new" : body.leadStatus;
   const pipelineStage = body.pipelineStage === undefined ? "new" : body.pipelineStage;
-  const source = body.source === undefined ? "crm_manual" : body.source;
+  const source = isRep || body.source === undefined ? "crm_manual" : body.source;
   const nextFollowUpDate = body.nextFollowUpDate === undefined ? "" : body.nextFollowUpDate;
   if (typeof leadStatus !== "string" || !["new", "contacted", "qualified", "proposal_sent", "active_client", "not_interested", "do_not_contact"].includes(leadStatus)
       || typeof pipelineStage !== "string" || !["new", "contacted", "quoted", "accepted", "live", "lost"].includes(pipelineStage)
-      || typeof source !== "string" || !["crm_manual", "website_inbound", "csv_import", "legacy_import"].includes(source)
+      || typeof source !== "string" || !["crm_manual", "website_inbound", "csv_import", "legacy_import", "sweep"].includes(source)
       || !validIsoDateOrEmpty(nextFollowUpDate)) return err(400, "Choose valid lead status, pipeline stage, source, and follow-up date");
 
   if (await isSuppressed(env, { email: pii.email, phone: pii.phone })) return err(409, "This person asked not to be contacted, so they cannot be added");
@@ -543,8 +547,8 @@ async function createContact(request: Request, session: Session, env: Env): Prom
   const phoneToken = phoneCandidates.length ? activeIdentityToken(env, phoneCandidates) : "";
   const contactGuard = { sql: "EXISTS (SELECT 1 FROM crm_contacts WHERE tenant_id=? AND id=?)", bindings: [TENANT, id] };
   const statements: D1PreparedStatement[] = [
-    db.prepare(`INSERT INTO crm_contacts (tenant_id,id,business_name,email,phone,lead_status,pipeline_stage,source,next_follow_up_date,created_at,updated_at)
-      VALUES(?,?,'',?,?,?,?,?,?,?,?)`).bind(TENANT, id, emailToken, phoneToken, leadStatus, pipelineStage, source, nextFollowUpDate, now, now),
+    db.prepare(`INSERT INTO crm_contacts (tenant_id,id,business_name,email,phone,lead_status,pipeline_stage,source,next_follow_up_date,created_at,updated_at,lead_source_tier,lead_source_set_at,assigned_user_id)
+      VALUES(?,?,'',?,?,?,?,?,?,?,?,?,?,?)`).bind(TENANT, id, emailToken, phoneToken, leadStatus, pipelineStage, source, nextFollowUpDate, now, now, TIER_FOR_SOURCE[source] || "unknown", now, isRep ? session.user.id : ""),
     vaultUpsertStatement(db, context, encrypted, now, contactGuard),
     ...lookupHashStatements(db, context, "email", emailCandidates, now, contactGuard),
     ...lookupHashStatements(db, context, "phone", phoneCandidates, now, contactGuard),
@@ -735,6 +739,8 @@ async function route(request: Request, env: Env): Promise<Response> {
   if (method !== "GET" && !await csrfOkay(request, session)) return err(403, "Invalid request origin or CSRF token");
   const enquiryResponse = await enquiryApi(request, path, method, session, env);
   if (enquiryResponse) return enquiryResponse;
+  const productCommissionResponse = await productCommissionApi(request, path, method, session, env.CRM_DB);
+  if (productCommissionResponse) return productCommissionResponse;
   const agreementResponse = await commissionAgreementApi(request, path, method, session, env.CRM_DB);
   if (agreementResponse) return agreementResponse;
   const financeResponse = await financeApi(request, path, method, session, env);
