@@ -14,6 +14,10 @@ const headers = { "content-type": "application/json; charset=utf-8", "cache-cont
 const fail = (status: number, error: string) => new Response(JSON.stringify({ error }), { status, headers });
 const ok = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers });
 const isAdmin = (s: XSession) => s.user.role === "owner" || s.user.role === "admin";
+/** Final authority over audit approval and outreach clearance. Admins can read the queue but cannot decide. */
+const isOwner = (s: XSession) => s.user.role === "owner";
+/** True when no newer audit exists for the same contact. Use with alias `a` for crm_audits. */
+const LATEST_AUDIT = "NOT EXISTS (SELECT 1 FROM crm_audits b WHERE b.tenant_id=a.tenant_id AND b.contact_id=a.contact_id AND (b.created_at>a.created_at OR (b.created_at=a.created_at AND b.id>a.id)))";
 const ID = "[A-Za-z0-9_-]{1,128}";
 
 type Pii = Record<string, unknown> & { businessName?: string; town?: string; websiteUrl?: string; sector?: string; phone?: string; email?: string; notes?: string; extra?: Record<string, unknown> };
@@ -87,9 +91,48 @@ export function platformsFound(results: Organic[], businessName: string, website
   return { platforms: [...found], rating: num(kg?.rating), reviews: num(kg?.review_count ?? kg?.reviews) };
 }
 
+const CREDIT_WHERE = "tenant_id=? AND created_at>=? AND status<>'failed' AND payload_json NOT LIKE '%\"cached\":true%'";
+/** Searches used today. A job that failed at the provider does not count; running and finished jobs do. */
 async function creditsUsedToday(db: D1Database): Promise<number> {
   const today = new Date().toISOString().slice(0, 10);
-  return (await db.prepare("SELECT COUNT(*) n FROM crm_sweep_jobs WHERE tenant_id=? AND created_at>=? AND payload_json NOT LIKE '%\"cached\":true%'").bind(TENANT, `${today}T00:00:00.000Z`).first<{ n: number }>())?.n || 0;
+  return (await db.prepare(`SELECT COUNT(*) n FROM crm_sweep_jobs WHERE ${CREDIT_WHERE}`).bind(TENANT, `${today}T00:00:00.000Z`).first<{ n: number }>())?.n || 0;
+}
+/** Reserve one search in a single statement, so parallel requests cannot go past the daily limit.
+ *  Failed jobs are also capped at the same number, so a broken provider cannot be hammered all day. */
+async function reserveCredit(db: D1Database, cap: number, town: string, trade: string): Promise<string | null> {
+  const now = new Date().toISOString(), since = `${now.slice(0, 10)}T00:00:00.000Z`, jobId = crypto.randomUUID();
+  const res = await db.prepare(`INSERT INTO crm_sweep_jobs (tenant_id,id,job_id,town,trade,status,payload_json,created_at,updated_at)
+    SELECT ?,?,?,?,?,'processing','{}',?,? WHERE (SELECT COUNT(*) FROM crm_sweep_jobs WHERE ${CREDIT_WHERE}) < ?
+    AND (SELECT COUNT(*) FROM crm_sweep_jobs WHERE tenant_id=? AND created_at>=? AND status='failed') < ?`)
+    .bind(TENANT, jobId, jobId, town.slice(0, 80), trade, now, now, TENANT, since, cap, TENANT, since, cap).run();
+  return res.meta?.changes === 1 ? jobId : null;
+}
+async function finishJob(db: D1Database, jobId: string, failure: string | null): Promise<void> {
+  try {
+    await db.prepare("UPDATE crm_sweep_jobs SET status=?,error_log=?,updated_at=? WHERE tenant_id=? AND id=?").bind(failure ? "failed" : "completed", failure || "", new Date().toISOString(), TENANT, jobId).run();
+  } catch { /* the job row stays as processing and still counts, which is the safe side */ }
+}
+type SerpOutcome = { ok: true; data: unknown } | { ok: false; reason: "timeout" | "network" | "provider_status" | "provider_error" | "malformed"; message: string };
+/** One SerpApi call. Never returns the provider's text or the key, only a short reason. */
+async function serpFetch(fetcher: typeof fetch, params: Record<string, string>): Promise<SerpOutcome> {
+  let res: Response;
+  try {
+    const url = new URL("https://serpapi.com/search.json");
+    url.search = new URLSearchParams(params).toString();
+    res = await fetcher(url.toString(), { signal: AbortSignal.timeout(20_000) });
+  } catch (e) {
+    return (e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError")) ? { ok: false, reason: "timeout", message: "The search timed out." } : { ok: false, reason: "network", message: "The search could not connect." };
+  }
+  if (!res.ok) return { ok: false, reason: "provider_status", message: `The search service returned ${res.status}.` };
+  let data: unknown;
+  try { data = await res.json(); } catch { return { ok: false, reason: "malformed", message: "The search service sent an unreadable answer." }; }
+  if (!data || typeof data !== "object" || Array.isArray(data)) return { ok: false, reason: "malformed", message: "The search service sent an unreadable answer." };
+  const err = (data as { error?: unknown }).error;
+  if (typeof err === "string" && err) {
+    if (/hasn't returned any results|no results/iu.test(err)) return { ok: true, data: {} };
+    return { ok: false, reason: "provider_error", message: "The search service reported a problem." };
+  }
+  return { ok: true, data };
 }
 
 async function sha256Hex(text: string): Promise<string> {
@@ -304,23 +347,19 @@ export async function extrasApi(request: Request, path: string, method: string, 
     const category = String(pii.sector || (pii.extra?.categories as string) || "").trim();
     if (!town || (kind === "rank" && !category)) return fail(422, kind === "rank" ? "This lead needs a town and a business type (sector) first." : "This lead needs a town first.");
     const cap = dailyCap(env);
-    if (cap === 0 || await creditsUsedToday(db) >= cap) return fail(429, `Daily search limit of ${cap} reached.`);
-    const now = new Date().toISOString(), jobId = crypto.randomUUID();
-    await db.prepare("INSERT INTO crm_sweep_jobs (tenant_id,id,job_id,town,trade,status,payload_json,created_at,updated_at) VALUES(?,?,?,?,?,'completed','{}',?,?)").bind(TENANT, jobId, jobId, town.slice(0, 80), `maps-${kind}`, now, now).run();
-    let candidates: Candidate[];
-    try {
-      const url = new URL("https://serpapi.com/search.json");
-      url.search = new URLSearchParams({ engine: "google_maps", q: kind === "listed" ? `${pii.businessName} ${town}` : `${category} in ${town}`, type: "search", hl: "en", gl: "za", api_key: env.SERPAPI_KEY }).toString();
-      const res = await fetcher(url.toString(), { signal: AbortSignal.timeout(20_000) });
-      if (!res.ok) throw new Error(`status ${res.status}`);
-      candidates = parseMapsResponse(await res.json());
-    } catch { return fail(502, "The search could not be completed. Try again shortly."); }
+    const jobId = cap === 0 ? null : await reserveCredit(db, cap, town, `maps-${kind}`);
+    if (!jobId) return fail(429, `Daily search limit of ${cap} reached.`);
+    const now = new Date().toISOString();
+    const got = await serpFetch(fetcher, { engine: "google_maps", q: kind === "listed" ? `${pii.businessName} ${town}` : `${category} in ${town}`, type: "search", hl: "en", gl: "za", api_key: env.SERPAPI_KEY });
+    if (!got.ok) { await finishJob(db, jobId, got.reason); return fail(502, `${got.message} It was not counted against today's limit. Try again shortly.`); }
+    const candidates: Candidate[] = parseMapsResponse(got.data);
     const position = matchPosition(candidates, pii.businessName);
     const hit = position ? candidates[position - 1] : null;
     const status = kind === "listed" ? (position ? "listed" : "not_listed") : (position ? "ranked" : "not_ranked");
     await db.prepare(`INSERT INTO crm_maps_checks (tenant_id,contact_id,kind,status,position,rating,reviews,checked_at) VALUES(?,?,?,?,?,?,?,?)
       ON CONFLICT(tenant_id,contact_id,kind) DO UPDATE SET status=excluded.status,position=excluded.position,rating=excluded.rating,reviews=excluded.reviews,checked_at=excluded.checked_at`)
       .bind(TENANT, id, kind, status, position, hit?.rating ?? null, hit?.reviews ?? null, now).run();
+    await finishJob(db, jobId, null);
     return ok({ ok: true, status, position, rating: hit?.rating ?? null, reviews: hit?.reviews ?? null, resultsSeen: candidates.length, usedToday: await creditsUsedToday(db), cap });
   }
 
@@ -351,17 +390,11 @@ export async function extrasApi(request: Request, path: string, method: string, 
       .bind(TENANT, id, kind, status, position, platforms, rating, reviews, now).run();
     if (kind === "web_rank" && !website) { await save("no_website", null, "", null, null); return ok({ ok: true, status: "no_website", position: null, platforms: [], usedToday: await creditsUsedToday(db), cap: dailyCap(env) }); }
     const cap = dailyCap(env);
-    if (cap === 0 || await creditsUsedToday(db) >= cap) return fail(429, `Daily search limit of ${cap} reached.`);
-    const jobId = crypto.randomUUID();
-    await db.prepare("INSERT INTO crm_sweep_jobs (tenant_id,id,job_id,town,trade,status,payload_json,created_at,updated_at) VALUES(?,?,?,?,?,'completed','{}',?,?)").bind(TENANT, jobId, jobId, town.slice(0, 80), `web-${kind}`, now, now).run();
-    let data: unknown;
-    try {
-      const url = new URL("https://serpapi.com/search.json");
-      url.search = new URLSearchParams({ engine: "google", q: kind === "web_rank" ? `${category} ${town}` : `${pii.businessName} ${town}`, hl: "en", gl: "za", google_domain: "google.co.za", num: "20", api_key: env.SERPAPI_KEY }).toString();
-      const res = await fetcher(url.toString(), { signal: AbortSignal.timeout(20_000) });
-      if (!res.ok) throw new Error(`status ${res.status}`);
-      data = await res.json();
-    } catch { return fail(502, "The search could not be completed. Try again shortly."); }
+    const jobId = cap === 0 ? null : await reserveCredit(db, cap, town, `web-${kind}`);
+    if (!jobId) return fail(429, `Daily search limit of ${cap} reached.`);
+    const got = await serpFetch(fetcher, { engine: "google", q: kind === "web_rank" ? `${category} ${town}` : `${pii.businessName} ${town}`, hl: "en", gl: "za", google_domain: "google.co.za", num: "20", api_key: env.SERPAPI_KEY });
+    if (!got.ok) { await finishJob(db, jobId, got.reason); return fail(502, `${got.message} It was not counted against today's limit. Try again shortly.`); }
+    const data = got.data;
     const results = parseOrganic(data);
     let out: { status: string; position: number | null; platforms: string[]; rating: number | null; reviews: number | null };
     if (kind === "web_rank") {
@@ -372,6 +405,7 @@ export async function extrasApi(request: Request, path: string, method: string, 
       out = { status: f.platforms.length ? "found" : "not_found", position: null, ...f };
     }
     await save(out.status, out.position, out.platforms.join(", "), out.rating, out.reviews);
+    await finishJob(db, jobId, null);
     return ok({ ok: true, ...out, resultsSeen: results.length, usedToday: await creditsUsedToday(db), cap });
   }
 
@@ -391,43 +425,56 @@ export async function extrasApi(request: Request, path: string, method: string, 
     if (!isAdmin(session)) return fail(403, "Owner or admin access required");
     const status = new URL(request.url).searchParams.get("status");
     const want = status === "approved" || status === "rejected" ? status : "pending";
-    const rows = await db.prepare(`SELECT a.id audit_id,a.contact_id,a.audit_date,a.score,a.coverage,a.summary_json,a.created_at,a.review_status,a.review_note,a.reviewed_at,u.full_name rep_name,c.outreach_cleared,v.ciphertext
+    const rows = await db.prepare(`SELECT a.id audit_id,a.contact_id,a.audit_date,a.score,a.coverage,a.summary_json,a.created_at,a.review_status,a.review_note,a.reviewed_at,a.reviewed_by_user_id,u.full_name rep_name,rv.full_name reviewer_name,c.outreach_cleared,v.ciphertext
       FROM crm_audits a JOIN crm_contacts c ON c.tenant_id=a.tenant_id AND c.id=a.contact_id
       LEFT JOIN crm_users u ON u.tenant_id=a.tenant_id AND u.id=a.run_by_user_id
+      LEFT JOIN crm_users rv ON rv.tenant_id=a.tenant_id AND rv.id=a.reviewed_by_user_id
       LEFT JOIN crm_pii_vault v ON v.tenant_id=c.tenant_id AND v.entity_type='contact' AND v.entity_id=c.id
-      WHERE a.tenant_id=? AND a.review_status=? ORDER BY a.created_at DESC LIMIT 100`).bind(TENANT, want).all<Record<string, unknown>>();
+      WHERE a.tenant_id=? AND a.review_status=? ${want === "pending" ? `AND ${LATEST_AUDIT}` : ""} ORDER BY a.created_at DESC LIMIT 100`).bind(TENANT, want).all<Record<string, unknown>>();
     const reviews = [];
     for (const r of rows.results || []) {
       const pii = await readPii(env, String(r.contact_id), r.ciphertext);
       let findings: string[] = [], pitch = "";
       try { const sm = JSON.parse(String(r.summary_json || "{}")); pitch = typeof sm.pitch === "string" ? sm.pitch : ""; findings = (Array.isArray(sm.checks) ? sm.checks : []).filter((c: { status?: string }) => c.status === "fail").slice(0, 4).map((c: { label?: string }) => String(c.label || "")); } catch { /* ignore */ }
-      reviews.push({ auditId: r.audit_id, contactId: r.contact_id, businessName: pii?.businessName || "", town: pii?.town || "", website: pii?.websiteUrl || "", repName: r.rep_name || "Owner", auditDate: r.audit_date, score: r.score, coverage: r.coverage, findings, pitch, status: r.review_status, note: r.review_note, reviewedAt: r.reviewed_at, cleared: r.outreach_cleared === 1 });
+      reviews.push({ auditId: r.audit_id, contactId: r.contact_id, businessName: pii?.businessName || "", town: pii?.town || "", website: pii?.websiteUrl || "", repName: r.rep_name || "Owner", auditDate: r.audit_date, score: r.score, coverage: r.coverage, findings, pitch, createdAt: r.created_at, status: r.review_status, note: r.review_note, reviewedAt: r.reviewed_at, reviewedBy: r.reviewer_name || "", reviewedById: r.reviewed_by_user_id || "", cleared: r.outreach_cleared === 1 });
     }
-    return ok({ reviews });
+    return ok({ reviews, canDecide: isOwner(session) });
   }
   const reviewMatch = path.match(new RegExp(`^/api/admin/audit-reviews/(${ID})$`, "u"));
   if (reviewMatch && method === "POST") {
-    if (!isAdmin(session)) return fail(403, "Owner or admin access required");
+    if (!isOwner(session)) return fail(403, "Only the owner can approve or reject an audit");
     const body = await readJson(request);
     const decision = body?.decision, note = typeof body?.note === "string" ? body.note.trim().slice(0, 500) : "";
     if (decision !== "approved" && decision !== "rejected") return fail(400, "Choose approve or reject");
-    const a = await db.prepare("SELECT contact_id FROM crm_audits WHERE tenant_id=? AND id=?").bind(TENANT, reviewMatch[1]).first<{ contact_id: string }>();
+    const auditId = reviewMatch[1];
+    const a = await db.prepare(`SELECT a.contact_id,a.review_status,CASE WHEN ${LATEST_AUDIT} THEN 1 ELSE 0 END is_latest FROM crm_audits a WHERE a.tenant_id=? AND a.id=?`).bind(TENANT, auditId).first<{ contact_id: string; review_status: string; is_latest: number }>();
     if (!a) return fail(404, "Audit not found");
+    if (a.review_status !== "pending") return fail(409, "This audit has already been reviewed");
+    if (a.is_latest !== 1) return fail(409, "A newer audit exists for this lead. Review the newer one.");
     const now = new Date().toISOString();
-    await db.batch([
-      db.prepare("UPDATE crm_audits SET review_status=?,reviewed_by_user_id=?,reviewed_at=?,review_note=? WHERE tenant_id=? AND id=?").bind(decision, session.user.id, now, note, TENANT, reviewMatch[1]),
-      db.prepare("UPDATE crm_contacts SET outreach_cleared=?,updated_at=? WHERE tenant_id=? AND id=?").bind(decision === "approved" ? 1 : 0, now, TENANT, a.contact_id),
-      db.prepare("INSERT INTO crm_audit_events (tenant_id,id,actor_user_id,action,entity_type,entity_id,created_at,metadata_json) VALUES(?,?,?,?,?,?,?,?)").bind(TENANT, crypto.randomUUID(), session.user.id, `audit.${decision}`, "contact", a.contact_id, now, JSON.stringify({ audit_id: reviewMatch[1] })),
+    // Every statement re-checks that this audit is still pending and latest, so two decisions at once cannot both win.
+    const results = await db.batch([
+      db.prepare(`UPDATE crm_audits SET review_status=?,reviewed_by_user_id=?,reviewed_at=?,review_note=? WHERE tenant_id=? AND id=? AND review_status='pending' AND ${LATEST_AUDIT.replaceAll("a.", "crm_audits.")}`).bind(decision, session.user.id, now, note, TENANT, auditId),
+      db.prepare("UPDATE crm_contacts SET outreach_cleared=?,updated_at=? WHERE tenant_id=? AND id=? AND EXISTS (SELECT 1 FROM crm_audits WHERE tenant_id=? AND id=? AND review_status=? AND reviewed_by_user_id=? AND reviewed_at=?)").bind(decision === "approved" ? 1 : 0, now, TENANT, a.contact_id, TENANT, auditId, decision, session.user.id, now),
+      db.prepare("INSERT INTO crm_audit_events (tenant_id,id,actor_user_id,action,entity_type,entity_id,created_at,metadata_json) SELECT ?,?,?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM crm_audits WHERE tenant_id=? AND id=? AND review_status=? AND reviewed_by_user_id=? AND reviewed_at=?)").bind(TENANT, crypto.randomUUID(), session.user.id, `audit.${decision}`, "contact", a.contact_id, now, JSON.stringify({ audit_id: auditId, has_note: Boolean(note) }), TENANT, auditId, decision, session.user.id, now),
     ]);
+    if (results[0]?.meta?.changes !== 1) return fail(409, "This audit was just reviewed or replaced by a newer one. Refresh the list.");
     return ok({ ok: true, decision });
   }
   const clearMatch = path.match(new RegExp(`^/api/admin/contacts/(${ID})/clearance$`, "u"));
   if (clearMatch && method === "POST") {
-    if (!isAdmin(session)) return fail(403, "Owner or admin access required");
+    if (!isOwner(session)) return fail(403, "Only the owner can change outreach clearance");
     const body = await readJson(request);
     if (typeof body?.cleared !== "boolean") return fail(400, "Send cleared true or false");
-    const res = await db.prepare("UPDATE crm_contacts SET outreach_cleared=?,updated_at=? WHERE tenant_id=? AND id=?").bind(body.cleared ? 1 : 0, new Date().toISOString(), TENANT, clearMatch[1]).run();
-    if (!res.meta?.changes) return fail(404, "Contact not found");
+    const note = typeof body?.note === "string" ? body.note.trim().slice(0, 500) : "";
+    const cur = await db.prepare(`SELECT c.outreach_cleared,(SELECT a.review_status FROM crm_audits a WHERE a.tenant_id=c.tenant_id AND a.contact_id=c.id ORDER BY a.created_at DESC,a.id DESC LIMIT 1) latest_status FROM crm_contacts c WHERE c.tenant_id=? AND c.id=?`).bind(TENANT, clearMatch[1]).first<{ outreach_cleared: number; latest_status: string | null }>();
+    if (!cur) return fail(404, "Contact not found");
+    if (body.cleared && cur.latest_status === "pending") return fail(409, "The latest audit is still waiting for review. Approve it instead.");
+    const now = new Date().toISOString();
+    await db.batch([
+      db.prepare("UPDATE crm_contacts SET outreach_cleared=?,updated_at=? WHERE tenant_id=? AND id=?").bind(body.cleared ? 1 : 0, now, TENANT, clearMatch[1]),
+      db.prepare("INSERT INTO crm_audit_events (tenant_id,id,actor_user_id,action,entity_type,entity_id,created_at,metadata_json) VALUES(?,?,?,?,?,?,?,?)").bind(TENANT, crypto.randomUUID(), session.user.id, body.cleared ? "outreach.manually_cleared" : "outreach.manually_locked", "contact", clearMatch[1], now, JSON.stringify({ previous: cur.outreach_cleared === 1, now: body.cleared, has_note: Boolean(note) })),
+    ]);
     return ok({ ok: true, cleared: body.cleared });
   }
 

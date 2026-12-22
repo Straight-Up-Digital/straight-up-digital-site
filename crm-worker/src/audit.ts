@@ -263,7 +263,7 @@ export async function auditApi(request: Request, path: string, method: string, s
   const results = await db.batch([
     db.prepare(`INSERT INTO crm_audits (tenant_id,id,contact_id,audit_date,score,coverage,confidence,summary_json,report_url,created_at,review_status,run_by_user_id)
       SELECT ?,?,?,?,?,?,?,?,'',?,?,? WHERE ${guard}`).bind(TENANT, id, contactId, today, result.score, result.coverage, result.confidence, summary, now, session.user.role === "consultant" ? "pending" : "approved", session.user.id, TENANT, contactId),
-    db.prepare(`UPDATE crm_contacts SET audit_score=?,audit_date=?,updated_at=?${session.user.role === "consultant" ? "" : ",outreach_cleared=1"} WHERE tenant_id=? AND id=?`).bind(result.score, today, now, TENANT, contactId),
+    db.prepare(`UPDATE crm_contacts SET audit_score=?,audit_date=?,updated_at=?${session.user.role === "consultant" ? ",outreach_cleared=0" : ",outreach_cleared=1"} WHERE tenant_id=? AND id=?`).bind(result.score, today, now, TENANT, contactId),
     db.prepare(`INSERT INTO crm_audit_events (tenant_id,id,actor_user_id,action,entity_type,entity_id,created_at,metadata_json)
       SELECT ?,?,?,'audit.created','contact',?,?,? WHERE ${guard}`).bind(TENANT, crypto.randomUUID(), session.user.id, contactId, now, JSON.stringify({ score: result.score, confidence: result.confidence }), TENANT, contactId),
   ]);
