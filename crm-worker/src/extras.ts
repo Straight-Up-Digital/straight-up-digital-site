@@ -253,7 +253,7 @@ export async function extrasApi(request: Request, path: string, method: string, 
     const body = await readJson(request);
     const keepId = body?.keepId, mergeId = body?.mergeId;
     if (typeof keepId !== "string" || typeof mergeId !== "string" || !new RegExp(`^${ID}$`, "u").test(keepId) || !new RegExp(`^${ID}$`, "u").test(mergeId) || keepId === mergeId) return fail(400, "Choose two different contacts");
-    const load = (id: string) => db.prepare("SELECT c.id,c.email,c.phone,c.quote_amount_cents,v.ciphertext FROM crm_contacts c LEFT JOIN crm_pii_vault v ON v.tenant_id=c.tenant_id AND v.entity_type='contact' AND v.entity_id=c.id WHERE c.tenant_id=? AND c.id=?").bind(TENANT, id).first<Record<string, unknown>>();
+    const load = (id: string) => db.prepare("SELECT c.id,c.quote_amount_cents,v.ciphertext FROM crm_contacts c LEFT JOIN crm_pii_vault v ON v.tenant_id=c.tenant_id AND v.entity_type='contact' AND v.entity_id=c.id WHERE c.tenant_id=? AND c.id=?").bind(TENANT, id).first<Record<string, unknown>>();
     const [keep, gone] = await Promise.all([load(keepId), load(mergeId)]);
     if (!keep || !gone) return fail(404, "Contact not found");
     const kp = await readPii(env, keepId, keep.ciphertext), gp = await readPii(env, mergeId, gone.ciphertext);

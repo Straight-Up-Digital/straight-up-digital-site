@@ -286,24 +286,35 @@ test("a rep's new audit locks a previously cleared lead straight away; an owner 
   const ciphertext = await encryptContact("c1", { businessName: "Kowie Plumbing", town: "Kenton", websiteUrl: "https://kowie.co.za" });
   const page = "<html><head><title>Kowie Plumbing</title></head><body><h1>Plumber</h1></body></html>";
   const fetcher = async (u) => (String(u).endsWith("/robots.txt") || String(u).endsWith("/sitemap.xml") ? new Response("", { status: 404 }) : new Response(page, { status: 200, headers: { "content-type": "text/html" } }));
-  for (const [session, expected] of [[rep, "outreach_cleared=0"], [owner, "outreach_cleared=1"]]) {
+  for (const [session, expectedCleared, expectedStatus, awaitingApproval] of [
+    [rep, 0, "pending", true], [admin, 0, "pending", true], [owner, 1, "approved", false],
+  ]) {
     const db = fakeDb((sql) => {
       if (sql.includes("ciphertext")) return { id: "c1", ciphertext, assigned_user_id: "r", lead_status: "new" };
       return null;
     });
     const res = await auditApi(jsonReq("/api/contacts/c1/audit", "POST", {}), "/api/contacts/c1/audit", "POST", session, { CRM_DB: db, ...piiEnv }, fetcher);
     assert.equal(res.status, 201, await res.clone().text());
+    const data = await res.json();
+    assert.equal(data.awaitingApproval, awaitingApproval, `${session.user.role} approval state`);
+    const auditInsert = db.log.find((l) => l.sql.includes("INSERT INTO crm_audits"));
+    assert.equal(auditInsert.a[9], expectedStatus, `${session.user.role} audit review status`);
     const upd = db.log.find((l) => l.sql.includes("UPDATE crm_contacts SET audit_score"));
-    assert.ok(upd.sql.includes(expected), `${session.user.role} should set ${expected}`);
+    assert.equal(upd.a[3], expectedCleared, `${session.user.role} outreach clearance`);
+    assert.match(upd.sql, /EXISTS \(SELECT 1 FROM crm_audits/u, "contact clearance is tied to a saved audit");
   }
 });
 
 test("erase contact: owner only, needs DELETE, deletes when there is no money, anonymises when there is", async () => {
   const { eraseApi } = await import("../crm-worker/src/erase.ts");
   const ciphertext = await encryptContact("c1", { businessName: "Kowie Plumbing", email: "Jo@Kowie.co.za", phone: "0821234567" });
-  const mk = (money) => fakeDb((sql) => {
+  const mk = (money) => fakeDb((sql, _values, mode) => {
     if (sql.includes("SELECT v.ciphertext")) return { ciphertext };
-    if (money && sql.includes("FROM crm_invoices")) return { x: 1 };
+    if (money && mode === "first" && sql.includes("FROM crm_invoices")) return { x: 1 };
+    if (money && mode === "all" && /SELECT id FROM crm_(quotes|invoices|payments|recurring_items|projects)/u.test(sql)) {
+      const entityId = sql.match(/FROM (crm_[a-z_]+)/u)?.[1] || "";
+      return [{ id: `${entityId}_1` }];
+    }
     return null;
   });
   const call = (db, session, body) => eraseApi(jsonReq("/api/admin/contacts/c1/erase", "POST", body), "/api/admin/contacts/c1/erase", "POST", session, { CRM_DB: db, ...piiEnv });
@@ -316,6 +327,8 @@ test("erase contact: owner only, needs DELETE, deletes when there is no money, a
   const sqls = gone.log.map((l) => l.sql);
   assert.ok(sqls.some((q) => q.startsWith("DELETE FROM crm_contacts")), "contact row deleted");
   assert.ok(sqls.some((q) => q.includes("entity_type='activity'")), "activity vault records deleted");
+  assert.ok(sqls.some((q) => q.includes("DELETE FROM crm_website_enquiries WHERE tenant_id=? AND linked_contact_id=?")), "linked enquiry rows deleted with their vault records");
+  assert.ok(sqls.some((q) => q.includes("DELETE FROM crm_report_files")), "contact and audit report files deleted");
   assert.ok(sqls.filter((q) => q.includes("INTO crm_suppression_hashes")).length >= 2, "email and phone hashed onto the do-not-contact list");
   assert.ok(gone.log.some((l) => l.sql.includes("INTO crm_audit_events") && l.a.includes("contact.erased")));
   assert.ok(!JSON.stringify(gone.log).includes("kowie.co.za"), "no plain email in any statement");
@@ -323,7 +336,20 @@ test("erase contact: owner only, needs DELETE, deletes when there is no money, a
   const r2 = await (await call(kept, owner, { confirm: "DELETE" })).json();
   assert.equal(r2.mode, "anonymised");
   assert.ok(!kept.log.some((l) => l.sql.startsWith("DELETE FROM crm_contacts")), "contact row kept for the money records");
-  assert.ok(kept.log.some((l) => l.sql.includes("UPDATE crm_contacts SET business_name='Erased contact'")));
+  const anonymise = kept.log.find((l) => l.sql.includes("UPDATE crm_contacts SET business_name='Erased contact'"));
+  assert.ok(anonymise, "contact row is anonymised");
+  assert.match(anonymise.sql, /legacy_payload_json='\{\}'/u, "legacy payload is cleared");
+  const financeVaultTypes = kept.log.filter((l) => l.sql.includes("INSERT INTO crm_pii_vault") && ["quote", "invoice", "payment", "recurring_item", "project"].includes(l.a[1])).map((l) => l.a[1]);
+  assert.deepEqual(new Set(financeVaultTypes), new Set(["quote", "invoice", "payment", "recurring_item", "project"]), "all retained finance vault payloads are anonymised");
+  for (const table of ["crm_quotes", "crm_invoices", "crm_payments", "crm_recurring_items", "crm_projects", "crm_commissions"]) {
+    assert.ok(kept.log.some((l) => l.sql.startsWith(`UPDATE ${table} SET`)), `${table} legacy PII columns are cleared`);
+  }
+  const noVault = fakeDb((sql) => sql.includes("SELECT v.ciphertext") ? { ciphertext: null } : null);
+  assert.equal((await call(noVault, owner, { confirm: "DELETE" })).status, 409);
+  assert.equal(noVault.log.some((l) => l.mode === "batch"), false, "no deletion is attempted without identity data");
+  const corruptVault = fakeDb((sql) => sql.includes("SELECT v.ciphertext") ? { ciphertext: "enc:v2:corrupt" } : null);
+  assert.equal((await call(corruptVault, owner, { confirm: "DELETE" })).status, 409);
+  assert.equal(corruptVault.log.some((l) => l.mode === "batch"), false, "no deletion is attempted when decryption fails");
   const missing = fakeDb(() => null);
   assert.equal((await call(missing, owner, { confirm: "DELETE" })).status, 404);
 });
