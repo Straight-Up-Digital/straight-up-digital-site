@@ -219,10 +219,10 @@
         const open = el('button', { type: 'button', class: 'ghost', 'data-goto-lead': a.contactId, text: 'Open lead' });
         open.addEventListener('click', () => { sessionStorage.setItem('sud-open-lead', a.contactId); document.querySelector('[data-tab="leads"]')?.click(); });
         list.append(el('div', { class: 'card' },
-          el('div', { class: 'row-between' }, el('div', {}, el('strong', { text: a.businessName || 'Lead' }), el('span', { class: 'muted', text: ` ${a.town || ''} · run by ${a.repName} · ${a.auditDate}` })), el('strong', { text: `Score ${a.score ?? '?'}/100` })),
+          el('div', { class: 'row-between' }, el('div', {}, el('strong', { text: a.businessName || 'Lead' }), el('span', { class: 'muted', text: ` ${a.town || ''} · run by ${a.repName} · ${a.auditDate}${a.reviewedBy ? ' · reviewed by ' + a.reviewedBy : ''}` })), el('strong', { text: `Score ${a.score ?? '?'}/100` })),
           a.findings.length ? el('p', { text: 'Main problems: ' + a.findings.join(', ') }) : null,
           a.pitch ? el('p', { class: 'muted', text: `Suggested wording: "${a.pitch}"` }) : null,
-          status === 'pending' ? el('p', {}, note, ' ', yes, ' ', no, ' ', open) : el('p', { class: 'muted', text: a.status === 'approved' ? 'Approved' : 'Rejected' + (a.note ? ': ' + a.note : '') })));
+          status === 'pending' ? (r.canDecide ? el('p', {}, note, ' ', yes, ' ', no, ' ', open) : el('p', { class: 'muted' }, 'Only the owner can approve or reject. ', open)) : el('p', { class: 'muted', text: a.status === 'approved' ? 'Approved' : 'Rejected' + (a.note ? ': ' + a.note : '') })));
       }
     } catch (e) { msg.textContent = e instanceof Error ? e.message : 'Could not load.'; }
   }

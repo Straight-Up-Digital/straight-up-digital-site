@@ -99,12 +99,13 @@
     drawPresence(presence, id);
     const runChecks = async () => {
       const steps = [['/admin/maps-check', { kind: 'listed' }, 'Google Maps listing'], ['/admin/maps-check', { kind: 'rank' }, 'Maps rank'], ['/admin/web-check', { kind: 'web_rank' }, 'website rank'], ['/admin/web-check', { kind: 'platforms' }, 'social and review sites']];
-      const notes = [];
-      for (const [path, extra, label] of steps) {
+      const notes = []; let done = 0, failed = 0, skipped = 0;
+      for (const [i, [path, extra, label]] of steps.entries()) {
         status.textContent = `Checking ${label}...`;
-        try { await window.api(path, { method: 'POST', body: JSON.stringify({ contactId: id, ...extra }) }); }
-        catch (e) { const m = e instanceof Error ? e.message : ''; if (/not switched on|limit/i.test(m)) { notes.push(m); break; } if (m) notes.push(`${label}: ${m}`); }
+        try { await window.api(path, { method: 'POST', body: JSON.stringify({ contactId: id, ...extra }) }); done++; }
+        catch (e) { const m = e instanceof Error ? e.message : ''; failed++; if (/not switched on|limit/i.test(m)) { notes.push(m); skipped = steps.length - i - 1; break; } if (m) notes.push(`${label}: ${m}`); }
       }
+      notes.unshift(`Checks: ${done} done${failed ? `, ${failed} failed` : ''}${skipped ? `, ${skipped} not run` : ''}.`);
       await drawPresence(presence, id);
       return notes;
     };

@@ -192,7 +192,7 @@ test("web checks: own website position and platform presence come from organic r
 });
 
 test("audit review: only owner or admin can read or decide, and approving clears the lead", async () => {
-  const db = fakeDb((sql) => (sql.includes("SELECT contact_id FROM crm_audits") ? { contact_id: "c1" } : null));
+  const db = fakeDb((sql) => (sql.includes("SELECT a.contact_id,a.review_status") ? { contact_id: "c1", review_status: "pending", is_latest: 1 } : null));
   const env = { CRM_DB: db, ...piiEnv };
   const denied = await extrasApi(jsonReq("/api/admin/audit-reviews/a1", "POST", { decision: "approved" }), "/api/admin/audit-reviews/a1", "POST", rep, env);
   assert.equal(denied.status, 403);
@@ -203,4 +203,97 @@ test("audit review: only owner or admin can read or decide, and approving clears
   assert.ok(db.log.some((l) => l.sql.includes("UPDATE crm_contacts SET outreach_cleared") && l.a[0] === 1 && l.a[3] === "c1"));
   const list = await extrasApi(jsonReq("/api/admin/audit-reviews", "GET"), "/api/admin/audit-reviews", "GET", rep, env);
   assert.equal(list.status, 403);
+});
+
+const admin = { user: { id: "ad", role: "admin" } };
+test("audit review: admins can read the queue but only the owner can decide or change clearance", async () => {
+  const db = fakeDb(() => null);
+  const env = { CRM_DB: db, ...piiEnv };
+  assert.equal((await extrasApi(jsonReq("/api/admin/audit-reviews", "GET"), "/api/admin/audit-reviews", "GET", admin, env)).status, 200);
+  assert.equal((await extrasApi(jsonReq("/api/admin/audit-reviews/a1", "POST", { decision: "approved" }), "/api/admin/audit-reviews/a1", "POST", admin, env)).status, 403);
+  assert.equal((await extrasApi(jsonReq("/api/admin/contacts/c1/clearance", "POST", { cleared: true }), "/api/admin/contacts/c1/clearance", "POST", admin, env)).status, 403);
+  assert.equal((await (await extrasApi(jsonReq("/api/admin/audit-reviews", "GET"), "/api/admin/audit-reviews", "GET", admin, env)).json()).canDecide, false);
+});
+test("audit review: an older audit or an already reviewed audit cannot change clearance", async () => {
+  const env = (row) => ({ CRM_DB: fakeDb((sql) => (sql.includes("SELECT a.contact_id,a.review_status") ? row : null)), ...piiEnv });
+  const call = (e) => extrasApi(jsonReq("/api/admin/audit-reviews/a1", "POST", { decision: "approved" }), "/api/admin/audit-reviews/a1", "POST", owner, e);
+  const stale = env({ contact_id: "c1", review_status: "pending", is_latest: 0 });
+  assert.equal((await call(stale)).status, 409);
+  assert.ok(!stale.CRM_DB.log.some((l) => l.sql.includes("UPDATE crm_contacts")), "no clearance change");
+  const done = env({ contact_id: "c1", review_status: "approved", is_latest: 1 });
+  assert.equal((await call(done)).status, 409);
+  assert.ok(!done.CRM_DB.log.some((l) => l.sql.includes("UPDATE crm_contacts")));
+  assert.equal((await call(env(null))).status, 404);
+});
+test("audit review: if the guarded update changes nothing (a race), the owner gets a conflict", async () => {
+  const db = fakeDb((sql) => (sql.includes("SELECT a.contact_id,a.review_status") ? { contact_id: "c1", review_status: "pending", is_latest: 1 } : null));
+  db.batch = async (list) => list.map(() => ({ meta: { changes: 0 } }));
+  const res = await extrasApi(jsonReq("/api/admin/audit-reviews/a1", "POST", { decision: "rejected" }), "/api/admin/audit-reviews/a1", "POST", owner, { CRM_DB: db, ...piiEnv });
+  assert.equal(res.status, 409);
+});
+test("manual clearance is owner only, logged, and refused while the latest audit is pending", async () => {
+  const mk = (latest) => fakeDb((sql) => (sql.includes("SELECT c.outreach_cleared") ? { outreach_cleared: 0, latest_status: latest } : null));
+  const pending = mk("pending");
+  const r1 = await extrasApi(jsonReq("/api/admin/contacts/c1/clearance", "POST", { cleared: true }), "/api/admin/contacts/c1/clearance", "POST", owner, { CRM_DB: pending, ...piiEnv });
+  assert.equal(r1.status, 409);
+  const ok = mk("rejected");
+  const r2 = await extrasApi(jsonReq("/api/admin/contacts/c1/clearance", "POST", { cleared: true, note: "phoned them" }), "/api/admin/contacts/c1/clearance", "POST", owner, { CRM_DB: ok, ...piiEnv });
+  assert.equal(r2.status, 200);
+  assert.ok(ok.log.some((l) => l.sql.includes("INSERT INTO crm_audit_events") && l.a.includes("outreach.manually_cleared")), "event written");
+  const lock = await extrasApi(jsonReq("/api/admin/contacts/c1/clearance", "POST", { cleared: false }), "/api/admin/contacts/c1/clearance", "POST", owner, { CRM_DB: pending, ...piiEnv });
+  assert.equal(lock.status, 200);
+});
+
+test("search checks: a provider failure is marked failed, not completed, and gives the credit back", async () => {
+  const ciphertext = await encryptContact("c1", { businessName: "Hidden Plumbing", town: "Kenton", sector: "plumber", websiteUrl: "hidden.co.za" });
+  const cases = [
+    ["timeout", async () => { const e = new Error("t"); e.name = "TimeoutError"; throw e; }],
+    ["network", async () => { throw new TypeError("fetch failed"); }],
+    ["provider_status", async () => new Response("no", { status: 500 })],
+    ["malformed", async () => new Response("<html>", { status: 200 })],
+    ["provider_error", async () => new Response(JSON.stringify({ error: "Invalid API key" }), { status: 200 })],
+  ];
+  for (const [reason, fetcher] of cases) {
+    for (const [path, kind] of [["/api/admin/maps-check", "listed"], ["/api/admin/web-check", "web_rank"]]) {
+      const db = fakeDb((sql) => (sql.includes("SELECT v.ciphertext") ? { ciphertext } : null));
+      const res = await extrasApi(jsonReq(path, "POST", { contactId: "c1", kind }), path, "POST", owner, { CRM_DB: db, SERPAPI_KEY: "secret-key-1", ...piiEnv }, fetcher);
+      assert.equal(res.status, 502, reason);
+      const text = await res.text();
+      assert.ok(!text.includes("secret-key-1"), "no key in the answer");
+      const upd = db.log.find((l) => l.sql.includes("UPDATE crm_sweep_jobs"));
+      assert.equal(upd.a[0], "failed", reason);
+      assert.equal(upd.a[1], reason);
+      assert.ok(!db.log.some((l) => l.sql.includes("INSERT INTO crm_maps_checks") || l.sql.includes("INSERT INTO crm_web_checks")), "nothing saved");
+    }
+  }
+});
+test("search checks: success marks the job completed and the limit is one atomic insert", async () => {
+  const ciphertext = await encryptContact("c1", { businessName: "Hidden Plumbing", town: "Kenton", sector: "plumber" });
+  const db = fakeDb((sql) => (sql.includes("SELECT v.ciphertext") ? { ciphertext } : null));
+  const res = await extrasApi(jsonReq("/api/admin/maps-check", "POST", { contactId: "c1", kind: "listed" }), "/api/admin/maps-check", "POST", owner, { CRM_DB: db, SERPAPI_KEY: "k", ...piiEnv }, async () => new Response(JSON.stringify({ local_results: [] }), { status: 200 }));
+  assert.equal(res.status, 200);
+  const ins = db.log.find((l) => l.sql.includes("INSERT INTO crm_sweep_jobs"));
+  assert.ok(ins.sql.includes("WHERE (SELECT COUNT(*)") && ins.sql.includes("'processing'"), "reserved in one statement as processing");
+  assert.equal(db.log.find((l) => l.sql.includes("UPDATE crm_sweep_jobs")).a[0], "completed");
+  const full = fakeDb((sql) => (sql.includes("SELECT v.ciphertext") ? { ciphertext } : null));
+  full.prepare = ((orig) => (sql) => { const st = orig(sql); if (sql.includes("INSERT INTO crm_sweep_jobs")) st.run = async () => ({ meta: { changes: 0 } }); return st; })(full.prepare);
+  const blocked = await extrasApi(jsonReq("/api/admin/maps-check", "POST", { contactId: "c1", kind: "listed" }), "/api/admin/maps-check", "POST", owner, { CRM_DB: full, SERPAPI_KEY: "k", ...piiEnv }, async () => { throw new Error("must not be called"); });
+  assert.equal(blocked.status, 429);
+});
+
+test("a rep's new audit locks a previously cleared lead straight away; an owner audit clears it", async () => {
+  const { auditApi } = await import("../crm-worker/src/audit.ts");
+  const ciphertext = await encryptContact("c1", { businessName: "Kowie Plumbing", town: "Kenton", websiteUrl: "https://kowie.co.za" });
+  const page = "<html><head><title>Kowie Plumbing</title></head><body><h1>Plumber</h1></body></html>";
+  const fetcher = async (u) => (String(u).endsWith("/robots.txt") || String(u).endsWith("/sitemap.xml") ? new Response("", { status: 404 }) : new Response(page, { status: 200, headers: { "content-type": "text/html" } }));
+  for (const [session, expected] of [[rep, "outreach_cleared=0"], [owner, "outreach_cleared=1"]]) {
+    const db = fakeDb((sql) => {
+      if (sql.includes("ciphertext")) return { id: "c1", ciphertext, assigned_user_id: "r", lead_status: "new" };
+      return null;
+    });
+    const res = await auditApi(jsonReq("/api/contacts/c1/audit", "POST", {}), "/api/contacts/c1/audit", "POST", session, { CRM_DB: db, ...piiEnv }, fetcher);
+    assert.equal(res.status, 201, await res.clone().text());
+    const upd = db.log.find((l) => l.sql.includes("UPDATE crm_contacts SET audit_score"));
+    assert.ok(upd.sql.includes(expected), `${session.user.role} should set ${expected}`);
+  }
 });

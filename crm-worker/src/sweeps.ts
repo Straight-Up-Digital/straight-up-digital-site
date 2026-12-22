@@ -42,7 +42,7 @@ export async function sweepsApi(request: Request, path: string, method: string, 
   if (session.user.role !== "owner" && session.user.role !== "admin") return fail(403, "Owner or admin access required");
   const db = env.CRM_DB, cap = dailyCap(env);
   const today = new Date().toISOString().slice(0, 10);
-  const used = async () => (await db.prepare("SELECT COUNT(*) n FROM crm_sweep_jobs WHERE tenant_id=? AND created_at>=? AND payload_json NOT LIKE '%\"cached\":true%'").bind(TENANT, `${today}T00:00:00.000Z`).first<{ n: number }>())?.n || 0;
+  const used = async () => (await db.prepare("SELECT COUNT(*) n FROM crm_sweep_jobs WHERE tenant_id=? AND created_at>=? AND status<>'failed' AND payload_json NOT LIKE '%\"cached\":true%'").bind(TENANT, `${today}T00:00:00.000Z`).first<{ n: number }>())?.n || 0;
   if (path === "/api/admin/sweeps/status" && method === "GET") {
     const recent = await db.prepare("SELECT job_id,town,trade,status,created_at FROM crm_sweep_jobs WHERE tenant_id=? ORDER BY created_at DESC LIMIT 15").bind(TENANT).all();
     return ok({ configured: Boolean(env.SERPAPI_KEY), cap, usedToday: await used(), recent: recent.results || [] });
