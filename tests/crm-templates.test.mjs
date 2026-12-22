@@ -66,7 +66,7 @@ test("migration seeds the standard templates and the page wires the leads module
   const sql = readFileSync(new URL("../crm-worker/migrations/0011_message_templates.sql", import.meta.url), "utf8");
   for (const id of ["whatsapp_audit", "email_audit", "whatsapp_followup", "whatsapp_followup2"]) assert.match(sql, new RegExp(`'${id}'`, "u"));
   assert.doesNotMatch(sql, /[\u2014\u2013]/u);
-  const html = readFileSync(new URL("../crm-worker/public/index.html", import.meta.url), "utf8");
+  const html = readFileSync(new URL("../crm-worker/public/index.html", import.meta.url), "utf8") + readFileSync(new URL("../crm-worker/public/app-main.js", import.meta.url), "utf8");
   assert.match(html, /\/leads-pro\.js/u);
   assert.match(html, /window\.renderLeadsPro/u);
 });

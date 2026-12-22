@@ -7,6 +7,7 @@ import { templatesApi } from "./templates.ts";
 import { auditApi } from "./audit.ts";
 import { sweepsApi } from "./sweeps.ts";
 import { extrasApi, publicReportPage, sanitizeExtra } from "./extras.ts";
+import { eraseApi } from "./erase.ts";
 import { suppressionApi, isSuppressed, suppressionStatements } from "./suppression.ts";
 import { decryptPii } from "./pii.ts";
 import {
@@ -751,6 +752,8 @@ async function route(request: Request, env: Env): Promise<Response> {
   if (templatesResponse) return templatesResponse;
   const auditResponse = await auditApi(request, path, method, session, env);
   if (auditResponse) return auditResponse;
+  const eraseResponse = await eraseApi(request, path, method, session, env);
+  if (eraseResponse) return eraseResponse;
   const extrasResponse = await extrasApi(request, path, method, session, env);
   if (extrasResponse) return extrasResponse;
   const sweepsResponse = await sweepsApi(request, path, method, session, env);
@@ -875,7 +878,7 @@ export default {
       if (request.method === "GET" && env.ASSETS) {
         const response = await env.ASSETS.fetch(request);
         const headers = new Headers(response.headers);
-        headers.set("content-security-policy", "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'");
+        headers.set("content-security-policy", "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'");
         headers.set("x-frame-options", "DENY");
         headers.set("referrer-policy", "strict-origin-when-cross-origin");
         headers.set("x-content-type-options", "nosniff");

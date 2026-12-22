@@ -31,6 +31,8 @@ function randToCents(v: unknown): number | null {
 }
 
 export async function productCommissionApi(request: Request, path: string, method: string, session: PcSession, db: D1Database): Promise<Response | null> {
+  // Price list for every signed-in user. Prices only, never commission.
+  if (path === "/api/pricing" && method === "GET") return ok({ products: commissionProducts().map(({ id, label, group, priceCents }) => ({ id, label, group, priceCents })) });
   const one = path.match(/^\/api\/admin\/product-commissions\/([A-Za-z0-9._-]{1,120})$/u);
   if (path !== "/api/admin/product-commissions" && !one) return null;
   if (session.user.role !== "owner") return fail(403, "Owner access required");
