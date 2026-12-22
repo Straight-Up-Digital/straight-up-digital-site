@@ -297,3 +297,42 @@ test("a rep's new audit locks a previously cleared lead straight away; an owner 
     assert.ok(upd.sql.includes(expected), `${session.user.role} should set ${expected}`);
   }
 });
+
+test("erase contact: owner only, needs DELETE, deletes when there is no money, anonymises when there is", async () => {
+  const { eraseApi } = await import("../crm-worker/src/erase.ts");
+  const ciphertext = await encryptContact("c1", { businessName: "Kowie Plumbing", email: "Jo@Kowie.co.za", phone: "0821234567" });
+  const mk = (money) => fakeDb((sql) => {
+    if (sql.includes("SELECT v.ciphertext")) return { ciphertext };
+    if (money && sql.includes("FROM crm_invoices")) return { x: 1 };
+    return null;
+  });
+  const call = (db, session, body) => eraseApi(jsonReq("/api/admin/contacts/c1/erase", "POST", body), "/api/admin/contacts/c1/erase", "POST", session, { CRM_DB: db, ...piiEnv });
+  assert.equal((await call(mk(false), admin, { confirm: "DELETE" })).status, 403);
+  assert.equal((await call(mk(false), rep, { confirm: "DELETE" })).status, 403);
+  assert.equal((await call(mk(false), owner, { confirm: "delete" })).status, 400);
+  const gone = mk(false);
+  const r1 = await (await call(gone, owner, { confirm: "DELETE" })).json();
+  assert.equal(r1.mode, "deleted");
+  const sqls = gone.log.map((l) => l.sql);
+  assert.ok(sqls.some((q) => q.startsWith("DELETE FROM crm_contacts")), "contact row deleted");
+  assert.ok(sqls.some((q) => q.includes("entity_type='activity'")), "activity vault records deleted");
+  assert.ok(sqls.filter((q) => q.includes("INTO crm_suppression_hashes")).length >= 2, "email and phone hashed onto the do-not-contact list");
+  assert.ok(gone.log.some((l) => l.sql.includes("INTO crm_audit_events") && l.a.includes("contact.erased")));
+  assert.ok(!JSON.stringify(gone.log).includes("kowie.co.za"), "no plain email in any statement");
+  const kept = mk(true);
+  const r2 = await (await call(kept, owner, { confirm: "DELETE" })).json();
+  assert.equal(r2.mode, "anonymised");
+  assert.ok(!kept.log.some((l) => l.sql.startsWith("DELETE FROM crm_contacts")), "contact row kept for the money records");
+  assert.ok(kept.log.some((l) => l.sql.includes("UPDATE crm_contacts SET business_name='Erased contact'")));
+  const missing = fakeDb(() => null);
+  assert.equal((await call(missing, owner, { confirm: "DELETE" })).status, 404);
+});
+
+test("price list is open to reps and carries prices only", async () => {
+  const { productCommissionApi } = await import("../crm-worker/src/product-commission.ts");
+  const res = await productCommissionApi(new Request("https://crm.test/api/pricing"), "/api/pricing", "GET", rep, fakeDb(() => null));
+  assert.equal(res.status, 200);
+  const data = await res.json();
+  assert.ok(data.products.length > 20);
+  assert.deepEqual(Object.keys(data.products[0]).sort(), ["group", "id", "label", "priceCents"]);
+});

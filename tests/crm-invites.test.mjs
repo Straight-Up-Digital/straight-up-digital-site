@@ -289,16 +289,19 @@ test("expired password-reset token cannot reactivate the consultant", async () =
 });
 
 test("owner Team Access reset UI confirms deactivation and exposes a one-time link safely", () => {
-  const html = readFileSync(new URL("../crm-worker/public/index.html", import.meta.url), "utf8");
+  const page = readFileSync(new URL("../crm-worker/public/index.html", import.meta.url), "utf8");
+  const appScript = readFileSync(new URL("../crm-worker/public/app-main.js", import.meta.url), "utf8");
+  const html = page + appScript;
   assert.match(html, /window\.confirm\(/u);
   assert.match(html, /api\('\/admin\/users\/reset'/u);
   assert.match(html, /revokes its active sessions/u);
   assert.match(html, /cannot be retrieved after leaving this screen/u);
   assert.match(html, /invalidates any earlier unused reset link/u);
-  const inlineScripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/giu)]
+  // The page has no inline scripts any more (the CSP blocks them); the app script is a separate file that must parse.
+  const inlineScripts = [...page.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/giu)]
     .filter(([, attributes]) => !/\bsrc\s*=/iu.test(attributes)).map(([, source]) => source);
-  assert.ok(inlineScripts.length > 0);
-  for (const source of inlineScripts) assert.doesNotThrow(() => new Function(source));
+  assert.equal(inlineScripts.length, 0);
+  assert.doesNotThrow(() => new Function(appScript));
 });
 
 test("consultants cannot access organization users or admin audit and data queries stay assigned-user scoped", async () => {
