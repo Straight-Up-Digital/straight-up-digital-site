@@ -1,3 +1,4 @@
+import { loadProductRule } from "./product-commission.ts";
 import {
   calculateBundleCommission,
   calculateCommission,
@@ -41,12 +42,12 @@ export async function clearPaymentApi(request: Request, session: PaymentSession,
 
   const payment = await db.prepare(`SELECT id,contact_id,invoice_id,amount_cents,vat_amount_cents,pass_through_amount_cents,
       payment_status,cleared_at,commission_item_type,commission_user_id,commission_source_tier,commission_source_type,
-      commission_bundle_build_list_cents,commission_bundle_annual_hosting_list_cents
+      commission_bundle_build_list_cents,commission_bundle_annual_hosting_list_cents,commission_product_id
     FROM crm_payments WHERE tenant_id=? AND id=?`).bind(TENANT, paymentId).first<{
       id: string; contact_id: string; invoice_id: string | null; amount_cents: number; vat_amount_cents: number; pass_through_amount_cents: number;
       payment_status: string; cleared_at: string; commission_item_type: string; commission_user_id: string;
       commission_source_tier: string; commission_source_type: string; commission_bundle_build_list_cents: number;
-      commission_bundle_annual_hosting_list_cents: number;
+      commission_bundle_annual_hosting_list_cents: number; commission_product_id: string;
     }>();
   if (!payment) return fail(404, "Payment not found");
   if (["refunded", "reversed"].includes(payment.payment_status)) return fail(409, "A refunded or reversed payment cannot be cleared");
@@ -131,6 +132,7 @@ export async function clearPaymentApi(request: Request, session: PaymentSession,
           amountCents: payment.amount_cents, vatCents: payment.vat_amount_cents,
           passThroughCents: payment.pass_through_amount_cents, clearedAt,
           bonusAvailable: Boolean(auditConversionId) && !bonusAlreadyUsed, auditConversionDays, auditConversionId,
+          productRule: await loadProductRule(db, payment.commission_product_id || ""),
         };
         if (hasBundleComponents) {
           const calculation = calculateBundleCommission({
@@ -181,14 +183,14 @@ export async function clearPaymentApi(request: Request, session: PaymentSession,
     statements.push(db.prepare(`INSERT INTO crm_commissions (
       tenant_id,id,user_id,contact_id,source_type,source_id,commission_amount_cents,currency,status,agreement_reference,earned_at,paid_at,notes,
       created_by_user_id,created_at,updated_at,item_type,source_tier,rate_bps,source_multiplier_bps,net_collected_cents,vat_excluded_cents,
-      pass_through_excluded_cents,audit_bonus_cents,agreement_id,agreement_version,payment_id,payment_reference,payout_due_on,clawback_until,clawback_of_id,audit_conversion_id)
-      SELECT ?,?,?,?,?,?,?,'ZAR','owed',?,?,'','',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'',?
+      pass_through_excluded_cents,audit_bonus_cents,agreement_id,agreement_version,payment_id,payment_reference,payout_due_on,clawback_until,clawback_of_id,audit_conversion_id,calc_mode,fixed_amount_cents)
+      SELECT ?,?,?,?,?,?,?,'ZAR','owed',?,?,'','',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'',?,?,?
       WHERE EXISTS (SELECT 1 FROM crm_payments WHERE tenant_id=? AND id=? AND payment_status='cleared' AND cleared_at=?)`)
       .bind(TENANT, entry.id, payment.commission_user_id, payment.contact_id, payment.commission_source_type, payment.id,
         r.commissionCents, "", clearedAt, session.user.id, now, now, entry.item, payment.commission_source_tier,
         r.rateBps, r.sourceMultiplierBps, r.netCollectedCents, r.vatExcludedCents, r.passThroughExcludedCents,
         r.auditBonusCents, r.agreementId, r.agreementVersion, payment.id, "", r.payoutDueOn, r.clawbackUntil,
-        r.auditConversionId || "", TENANT, payment.id, clearedAt));
+        r.auditConversionId || "", r.calcMode, r.fixedAmountCents, TENANT, payment.id, clearedAt));
   }
   const action = commissionCreated ? (isAlreadyCleared ? "payment.commission_reconciled" : "payment.cleared_commission_created") : "payment.cleared";
   const commissionIds = commissionEntries.map(entry => entry.id);

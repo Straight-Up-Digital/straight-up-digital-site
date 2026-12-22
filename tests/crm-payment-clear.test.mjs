@@ -92,7 +92,7 @@ class ClearD1 {
         }
         if (sql.includes("INSERT INTO crm_commissions")) {
           const v = values;
-          const eligible = db.payment.payment_status === "cleared" && db.payment.cleared_at === v[29] && db.payment.tenant_id === v[27] && db.payment.id === v[28];
+          const eligible = db.payment.payment_status === "cleared" && db.payment.cleared_at === v[31] && db.payment.tenant_id === v[29] && db.payment.id === v[30];
           if (!eligible) return { success: true, meta: { changes: 0 } };
           const row = {
             tenant_id: v[0], id: v[1], user_id: v[2], contact_id: v[3], source_type: v[4], source_id: v[5],
@@ -100,7 +100,7 @@ class ClearD1 {
             created_at: v[10], updated_at: v[11], item_type: v[12], source_tier: v[13], rate_bps: v[14],
             source_multiplier_bps: v[15], net_collected_cents: v[16], vat_excluded_cents: v[17],
             pass_through_excluded_cents: v[18], audit_bonus_cents: v[19], agreement_id: v[20], agreement_version: v[21],
-            payment_id: v[22], payment_reference: v[23], payout_due_on: v[24], clawback_until: v[25], audit_conversion_id: v[26],
+            payment_id: v[22], payment_reference: v[23], payout_due_on: v[24], clawback_until: v[25], audit_conversion_id: v[26], calc_mode: v[27], fixed_amount_cents: v[28],
           };
           if (db.commissions.some(c => c.payment_id === row.payment_id && c.user_id === row.user_id && c.item_type === row.item_type)) throw new Error("UNIQUE constraint failed: idx_crm_commissions_payment_user_item");
           db.commissions.push(row);
